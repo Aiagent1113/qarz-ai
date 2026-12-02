@@ -1,0 +1,23 @@
+feature,area,priority,original,clone,notes
+Phone + SMS OTP authentication,auth,must,yes,yes,Implemented in /login and /api/auth/* (demo OTP 1234 + SMS hook)
+Debtor list with overdue/upcoming sorting,ledger,must,yes,yes,Implemented in /app and /api/debts with Tashkent UTC+5 priority sorting
+Filter tabs (All / Overdue / Upcoming / Debtors),ledger,must,yes,yes,Implemented in /app filter pills + search
+Dual currency ledger (UZS & USD separate),ledger,must,yes,yes,Separate UZS and USD totals across KPIs and customer detail
+Voice-to-debt AI entry (UZ/RU),ai,must,yes,yes,Web Speech API + /api/ai/parse-debt (Gemini + local UZ/RU NLP fallback)
+Manual debt entry & edit,ledger,must,yes,yes,Implemented in VoiceDebtModal manual tab
+Partial payments & auto remaining balance,payments,must,yes,yes,Implemented in PaymentModal and /api/debts/[id]/payments
+Customer detail page & transaction history,customers,must,yes,yes,Implemented in /app/customers/[id]
+Immutable audit trail (cancel instead of delete),security,must,yes,yes,Cancel endpoint + AuditLog table; no hard deletes
+AI SMS reminder composer (soft/normal/strict),ai,must,yes,yes,Implemented in SmsReminderModal + /api/ai/sms-reminder
+Staff & role-based access (Owner/Manager/Seller),team,must,yes,yes,Server-side RBAC enforced on cancel reports advisor and staff
+Supplier debts (Qarzlarim),suppliers,must,yes,yes,Implemented in /app/suppliers (direction=payable)
+Responsive mobile-first PWA UI,ui,must,yes,yes,Manifest + mobile bottom nav + floating Voice Mic FAB
+Paper notebook photo-to-debt OCR,ai,should,yes,yes,Implemented in /app/scan + /api/ai/scan-ledger
+AI business advisor chat,ai,should,yes,yes,Implemented in /app/ai + /api/ai/advisor grounded in live DB
+Customer 1-5 reliability rating,customers,should,yes,yes,Computed dynamically on payments in src/lib/format.ts
+Installment (rassrochka) schedule,payments,should,yes,partial,Schema table & notes supported; multi-slice UI optional
+Excel (CSV/XLSX) and PDF report export,reports,should,yes,yes,UTF-8 BOM CSV download + print-to-PDF in /app/reports
+UZ / RU language switcher,i18n,could,yes,yes,Implemented in AppShell + src/lib/i18n.ts
+Subscription & 30-day trial status UI,billing,could,yes,yes,Trial banner & expired read-only guard in /api/debts
+Haqqim.uz proprietary brand & Insan Agency assets,brand,skip,yes,skip,Clean-room rule: replaced with Qarz AI
+Paynet manual receipt admin backoffice,billing,skip,yes,skip,Out of scope for local/clean-room clone

@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Shop {
+  id                 String       @id @default(cuid())
+  name               String
+  ownerId            String
+  trialEndsAt        DateTime
+  subscriptionStatus String       @default("trial") // trial | active | expired
+  subscriptionEndsAt DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  members   ShopMember[]
+  customers Customer[]
+  debts     DebtEntry[]
+  payments  Payment[]
+  auditLogs AuditLog[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  fullName  String
+  language  String   @default("uz") // uz | ru
+  createdAt DateTime @default(now())
+
+  memberships    ShopMember[]
+  createdDebts   DebtEntry[]  @relation("DebtCreatedBy")
+  cancelledDebts DebtEntry[]  @relation("DebtCancelledBy")
+  payments       Payment[]
+  auditLogs      AuditLog[]
+}
+
+model ShopMember {
+  id        String   @id @default(cuid())
+  shopId    String
+  userId    String
+  role      String   @default("seller") // owner | manager | seller
+  status    String   @default("active") // active | revoked
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, userId])
+  @@index([shopId])
+}
+
+model Customer {
+  id            String   @id @default(cuid())
+  shopId        String
+  name          String
+  phone         String?
+  addressNote   String?
+  ratingScore   Int      @default(5)
+  ratingSummary String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  shop  Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  debts DebtEntry[]
+
+  @@index([shopId])
+}
+
+model DebtEntry {
+  id           String    @id @default(cuid())
+  shopId       String
+  customerId   String
+  direction    String    @default("receivable") // receivable | payable
+  amountMinor  Int
+  paidMinor    Int       @default(0)
+  currency     String    @default("UZS") // UZS | USD
+  dueDate      DateTime?
+  itemsNote    String?
+  source       String    @default("manual") // voice | photo | manual
+  status       String    @default("active") // active | paid | cancelled
+  createdById  String
+  cancelledById String?
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdBy    User          @relation("DebtCreatedBy", fields: [createdById], references: [id])
+  cancelledBy  User?         @relation("DebtCancelledBy", fields: [cancelledById], references: [id])
+  payments     Payment[]
+  installments Installment[]
+
+  @@index([shopId, direction, status])
+  @@index([customerId])
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  shopId       String
+  debtId       String
+  amountMinor  Int
+  currency     String
+  note         String?
+  recordedById String
+  createdAt    DateTime @default(now())
+
+  shop       Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  debt       DebtEntry @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  recordedBy User      @relation(fields: [recordedById], references: [id])
+
+  @@index([shopId])
+  @@index([debtId])
+}
+
+model Installment {
+  id          String   @id @default(cuid())
+  debtId      String
+  sequenceNo  Int
+  dueDate     DateTime
+  amountMinor Int
+  paidMinor   Int      @default(0)
+  status      String   @default("pending") // pending | paid | overdue
+
+  debt DebtEntry @relation(fields: [debtId], references: [id], onDelete: Cascade)
+
+  @@index([debtId])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  shopId       String
+  actorId      String
+  action       String
+  entityType   String
+  entityId     String
+  metadataJson String?
+  createdAt    DateTime @default(now())
+
+  shop  Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([shopId, createdAt])
+}

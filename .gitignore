@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+prisma/dev.db
+prisma/dev.db-journal
+test-results/
+playwright-report/
+.DS_Store
