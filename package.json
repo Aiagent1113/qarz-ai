@@ -4,10 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && prisma db push --accept-data-loss && next build",
+    "build": "prisma generate && next build",
+    "vercel-build": "prisma generate && prisma db push && next build",
     "postinstall": "prisma generate",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --import ./tests/ts-loader.mjs --test tests/*.test.ts",
+    "bot:dev": "node scripts/bot-polling.mjs",
     "db:push": "prisma db push",
     "db:seed": "node prisma/seed.mjs"
   },

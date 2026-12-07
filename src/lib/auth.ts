@@ -1,47 +1,30 @@
-import crypto from "crypto";
 import { cookies } from "next/headers";
 import { prisma } from "./prisma";
+import {
+  encodeSession,
+  decodeSession,
+  canCancelDebt,
+  canViewReports,
+  canManageStaff,
+  canUseAdvisor,
+  canResetDemo,
+  type Role,
+  type SessionPayload,
+} from "./auth-core";
 
-const COOKIE_NAME = "qarz_ai_session";
-const SECRET =
-  process.env.SESSION_SECRET || "qarz-ai-local-dev-secret-change-in-production";
+export {
+  encodeSession,
+  decodeSession,
+  canCancelDebt,
+  canViewReports,
+  canManageStaff,
+  canUseAdvisor,
+  canResetDemo,
+  type Role,
+  type SessionPayload,
+};
 
-export type Role = "owner" | "manager" | "seller";
-
-export interface SessionPayload {
-  userId: string;
-  shopId: string;
-  role: Role;
-  exp: number;
-}
-
-function sign(data: string): string {
-  return crypto.createHmac("sha256", SECRET).update(data).digest("base64url");
-}
-
-export function encodeSession(payload: Omit<SessionPayload, "exp">): string {
-  const full: SessionPayload = {
-    ...payload,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 30,
-  };
-  const body = Buffer.from(JSON.stringify(full)).toString("base64url");
-  return `${body}.${sign(body)}`;
-}
-
-export function decodeSession(token: string | undefined): SessionPayload | null {
-  if (!token || !token.includes(".")) return null;
-  const [body, sig] = token.split(".");
-  if (!body || !sig || sign(body) !== sig) return null;
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(body, "base64url").toString("utf8")
-    ) as SessionPayload;
-    if (parsed.exp < Date.now()) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
+export const COOKIE_NAME = "qarz_ai_session";
 
 export async function getSession() {
   const cookieStore = await cookies();
@@ -49,25 +32,36 @@ export async function getSession() {
   const payload = decodeSession(token);
   if (!payload) return null;
 
-  const membership = await prisma.shopMember.findUnique({
-    where: {
-      shopId_userId: {
-        shopId: payload.shopId,
-        userId: payload.userId,
-      },
-    },
+  const user = await prisma.user.findUnique({
+    where: { id: payload.userId },
     include: {
-      user: true,
-      shop: true,
+      memberships: {
+        where: { status: "active" },
+        include: { shop: true },
+        orderBy: { createdAt: "asc" },
+      },
     },
   });
 
-  if (!membership || membership.status !== "active") return null;
+  if (!user) return null;
+
+  const desiredShopId = payload.shopId ?? user.activeShopId;
+  const activeMembership =
+    (desiredShopId
+      ? user.memberships.find((m) => m.shopId === desiredShopId)
+      : undefined) ?? user.memberships[0] ?? null;
 
   return {
-    user: membership.user,
-    shop: membership.shop,
-    role: membership.role as Role,
+    user,
+    shop: activeMembership?.shop ?? null,
+    shops: user.memberships.map((m) => ({
+      id: m.shop.id,
+      name: m.shop.name,
+      role: m.role as Role,
+      isDemo: m.shop.isDemo,
+      subscriptionStatus: m.shop.subscriptionStatus,
+    })),
+    role: (activeMembership?.role as Role | undefined) ?? ("customer" as const),
   };
 }
 
@@ -77,6 +71,7 @@ export async function setSessionCookie(payload: Omit<SessionPayload, "exp">) {
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
   });
@@ -85,20 +80,4 @@ export async function setSessionCookie(payload: Omit<SessionPayload, "exp">) {
 export async function clearSessionCookie() {
   const cookieStore = await cookies();
   cookieStore.delete(COOKIE_NAME);
-}
-
-export function canCancelDebt(role: Role): boolean {
-  return role === "owner" || role === "manager";
-}
-
-export function canViewReports(role: Role): boolean {
-  return role === "owner" || role === "manager";
-}
-
-export function canManageStaff(role: Role): boolean {
-  return role === "owner" || role === "manager";
-}
-
-export function canUseAdvisor(role: Role): boolean {
-  return role === "owner" || role === "manager";
 }
