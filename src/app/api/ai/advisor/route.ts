@@ -5,12 +5,12 @@ import { formatMoney, getDueStatus } from "@/lib/format";
 
 export async function POST(req: Request) {
   const session = await getSession();
-  if (!session) {
+  if (!session || !session.shop) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!canUseAdvisor(session.role)) {
     return NextResponse.json(
-      { error: "AI maslahatchi faqat Egasi va Boshqaruvchi uchun" },
+      { error: "AI maslahatchi uchun ruxsatingiz yo'q" },
       { status: 403 }
     );
   }
@@ -19,7 +19,11 @@ export async function POST(req: Request) {
   const q = String(question || "").toLowerCase();
 
   const debts = await prisma.debtEntry.findMany({
-    where: { shopId: session.shop.id, status: "active" },
+    where: {
+      shopId: session.shop.id,
+      status: "active",
+      confirmationStatus: { in: ["confirmed", "not_required"] },
+    },
     include: { customer: true },
   });
 

@@ -2,15 +2,16 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canViewReports, getSession } from "@/lib/auth";
 import { getDueStatus } from "@/lib/format";
+import { getShopForecastReport } from "@/lib/services/debts";
 
 export async function GET(req: Request) {
   const session = await getSession();
-  if (!session) {
+  if (!session || !session.shop) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!canViewReports(session.role)) {
     return NextResponse.json(
-      { error: "Hisobotlar faqat Egasi va Boshqaruvchi uchun" },
+      { error: "Hisobotlar uchun ruxsatingiz yo'q" },
       { status: 403 }
     );
   }
@@ -18,14 +19,20 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const format = searchParams.get("format") || "json";
 
-  const entries = await prisma.debtEntry.findMany({
-    where: { shopId: session.shop.id },
-    include: {
-      customer: true,
-      createdBy: { select: { fullName: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const [entries, forecast] = await Promise.all([
+    prisma.debtEntry.findMany({
+      where: {
+        shopId: session.shop.id,
+        confirmationStatus: { in: ["confirmed", "not_required"] },
+      },
+      include: {
+        customer: true,
+        createdBy: { select: { fullName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    getShopForecastReport(session.shop.id),
+  ]);
 
   if (format === "csv") {
     const header = [
@@ -37,6 +44,7 @@ export async function GET(req: Request) {
       "Qoldiq",
       "Valyuta",
       "Holat",
+      "Tasdiq holati",
       "Muddat",
       "Izoh",
       "Kim yozgan",
@@ -54,6 +62,7 @@ export async function GET(req: Request) {
         e.currency === "USD" ? (rem / 100).toFixed(2) : rem,
         e.currency,
         st,
+        e.confirmationStatus,
         e.dueDate ? e.dueDate.toISOString().slice(0, 10) : "",
         `"${(e.itemsNote || "").replace(/"/g, '""')}"`,
         `"${e.createdBy.fullName.replace(/"/g, '""')}"`,
@@ -70,5 +79,5 @@ export async function GET(req: Request) {
     });
   }
 
-  return NextResponse.json({ entries });
+  return NextResponse.json({ entries, forecast });
 }

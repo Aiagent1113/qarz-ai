@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getDueStatus } from "@/lib/format";
+import { isConfirmedForBalance } from "@/lib/services/debts";
+import { buildTelegramDeepLink } from "@/lib/telegram";
 
 export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const session = await getSession();
-  if (!session) {
+  if (!session || !session.shop) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -38,7 +40,11 @@ export async function GET(
   let balanceUsd = 0;
   const enrichedDebts = customer.debts.map((d) => {
     const remaining = Math.max(0, d.amountMinor - d.paidMinor);
-    if (d.status === "active" && d.direction === "receivable") {
+    if (
+      d.status === "active" &&
+      d.direction === "receivable" &&
+      isConfirmedForBalance(d.confirmationStatus)
+    ) {
       if (d.currency === "USD") balanceUsd += remaining;
       else balanceUzs += remaining;
     }
@@ -46,6 +52,7 @@ export async function GET(
       ...d,
       remainingMinor: remaining,
       dueInfo: getDueStatus(d.dueDate, d.status),
+      inviteUrl: d.inviteToken ? buildTelegramDeepLink(d.inviteToken) : null,
     };
   });
 
