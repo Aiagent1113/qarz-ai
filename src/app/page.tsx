@@ -1,7 +1,5 @@
 import Link from "next/link";
 import {
-  Mic,
-  Camera,
   MessageSquareText,
   ShieldCheck,
   FileSpreadsheet,
@@ -10,6 +8,8 @@ import {
   Sparkles,
   ArrowRight,
   Check,
+  Send,
+  Bell,
 } from "lucide-react";
 
 export default function LandingPage() {
@@ -46,7 +46,7 @@ export default function LandingPage() {
               className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#26282C]"
             >
               <span className="h-2 w-2 rounded-full bg-[#2DD4BF]" />
-              Bepul foydalanish
+              Telegram orqali kirish
             </Link>
           </div>
         </div>
@@ -57,17 +57,17 @@ export default function LandingPage() {
         <div className="grid items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4D4CD] bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#0F766E]">
-              <Mic className="h-3.5 w-3.5" />
-              AI Qarz Daftari • Web &amp; Mobil PWA
+              <Send className="h-3.5 w-3.5" />
+              Telegram Bot + Mobil Ilova
             </span>
             <h1 className="mt-5 text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
               <span className="text-[#5C6068]">Qarz daftari — </span>
-              <span>endi ovoz bilan</span>
+              <span>endi ikki tomonlama ishonchli</span>
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-[#4B4E54] sm:text-lg">
-              Kim, qancha, qachongacha — bir gap bilan ayting. Sun’iy intellekt
-              ism, summa, telefon va muddatni o‘zi yozadi, kechikkanlarni
-              ro‘yxat boshiga chiqaradi.
+              Do‘konchi va mijoz uchun yagona tizim. Telegram bot orqali 5 xonali
+              kod bilan kiring, qarzni mijoz tasdig‘idan o‘tkazing va to‘lov
+              muddati kelganda avtomatik eslatmalar yuboring.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -82,53 +82,53 @@ export default function LandingPage() {
                 href="/app"
                 className="inline-flex items-center gap-2 rounded-full border border-[#D4D4CD] bg-white px-6 py-3.5 text-sm font-semibold text-[#111214] transition hover:bg-[#EFEFE9]"
               >
-                Ilovani ochish
+                Kabinetni ochish
               </Link>
             </div>
           </div>
 
-          {/* Interactive Voice Preview Card */}
+          {/* Preview Card */}
           <div className="lg:col-span-5">
             <div className="rounded-3xl border border-[#E5E5E0] bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between border-b border-[#E5E5E0] pb-4">
                 <div className="flex items-center gap-2">
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0F766E] text-white">
-                    <Mic className="h-4 w-4" />
+                    <ShieldCheck className="h-4 w-4" />
                   </span>
                   <div>
-                    <p className="text-sm font-semibold">Ovozli kiritish AI</p>
-                    <p className="text-xs text-[#5C6068]">O‘zbekcha / Ruscha</p>
+                    <p className="text-sm font-semibold">Ikki tomonlama tasdiq</p>
+                    <p className="text-xs text-[#5C6068]">Telegram bot &amp; Ilova</p>
                   </div>
                 </div>
                 <span className="rounded-full bg-[#DCFCE7] px-2.5 py-1 text-xs font-semibold text-[#166534]">
-                  Tayyor
+                  Tasdiqlandi
                 </span>
               </div>
 
-              <div className="mt-4 rounded-2xl bg-[#F7F7F5] p-4 text-sm italic text-[#4B4E54]">
-                “Rustam aka qassob, bodring, pomidor va non oldi. 74 ming so‘m
-                qarz, 10 kunda qaytaradi. Tel 99 122 14 15”
+              <div className="mt-4 rounded-2xl bg-[#F7F7F5] p-4 text-sm text-[#4B4E54]">
+                “Sadulla aka — <b>500 000 so‘m</b> qarz yozildi (2 oy muddat).
+                Tasdiqlash tugmasini bosing.”
               </div>
 
               <div className="mt-4 space-y-2.5 text-sm">
                 <div className="flex justify-between border-b border-[#EFEFE9] pb-2">
                   <span className="text-[#5C6068]">Mijoz:</span>
-                  <span className="font-semibold">Rustam aka (qassob)</span>
+                  <span className="font-semibold">Sadulla aka</span>
                 </div>
                 <div className="flex justify-between border-b border-[#EFEFE9] pb-2">
                   <span className="text-[#5C6068]">Summa:</span>
                   <span className="font-semibold text-[#0F766E]">
-                    74 000 so‘m
+                    500 000 so‘m
                   </span>
                 </div>
                 <div className="flex justify-between border-b border-[#EFEFE9] pb-2">
-                  <span className="text-[#5C6068]">Telefon:</span>
-                  <span className="font-medium">+998 99 122 14 15</span>
+                  <span className="text-[#5C6068]">Bo‘lib to‘lash:</span>
+                  <span className="font-medium">1, 3, 6, 12 oy</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#5C6068]">Muddat:</span>
+                  <span className="text-[#5C6068]">Eslatma:</span>
                   <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-xs font-semibold text-[#92400E]">
-                    10 kundan keyin
+                    Bot + Ilova
                   </span>
                 </div>
               </div>
@@ -151,18 +151,18 @@ export default function LandingPage() {
             {[
               {
                 step: "1-qadam",
-                title: "Brauzerda oching (PWA)",
-                desc: "Hech narsa yuklab olish shart emas. Telefon bosh ekraniga qo'ying va 30 kun bepul ishlating.",
+                title: "Telegram botda 5 xonali kod oling",
+                desc: "Ismingiz va telefon raqamingizni ulashing — alohida himoyalangan shaxsiy kabinetingiz ochiladi.",
               },
               {
                 step: "2-qadam",
-                title: "Gapiring yoki rasmga oling",
-                desc: "Ovoz bilan ayting yoki eski qog'oz daftarni suratga oling — AI hamma maydonni to'ldiradi.",
+                title: "Qarz yozing va tasdiqlating",
+                desc: "Tasdiqlashsiz to'g'ridan-to'g'ri qo'shing yoki mijozning bot/ilovasiga yuborib ikki tomonlama tasdiqlating.",
               },
               {
                 step: "3-qadam",
-                title: "Muddati o'tganlar birinchi",
-                desc: "Kechikkanlar qizil belgi bilan tepada turadi. Bir bosishda AI SMS eslatma yuboring.",
+                title: "Avtomatik eslatma va hisobotlar",
+                desc: "To'lov kuni yaqinlashganda mijozga bot va ilovadan eslatma boradi, sotuvchi va egasi prognozni ko'radi.",
               },
             ].map((item) => (
               <div
@@ -195,34 +195,34 @@ export default function LandingPage() {
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {[
               {
-                icon: Mic,
-                title: "Ovoz bilan qarz yozish",
-                desc: "O'zbekcha yoki ruscha gapiring — ism, summa, telefon va muddat tayyor.",
+                icon: ShieldCheck,
+                title: "Ikki tomonlama tasdiqlash",
+                desc: "Mijoz tasdiqlamaguncha qarz alohida kutish ro'yxatida turadi va balansga qo'shilmaydi.",
               },
               {
-                icon: Camera,
-                title: "Daftardan surat orqali ko'chirish",
-                desc: "Eski daftar sahifasini rasmga oling — qatorlar avtomatik ro'yxatga tushadi.",
+                icon: Bell,
+                title: "Bot va Ilova eslatmalari",
+                desc: "Ertaga to'lov kuni bo'lgan mijozlarga ham Telegram bot, ham ilova orqali eslatma boradi.",
               },
               {
                 icon: Clock,
-                title: "Kechikkanlar va qisman to'lov",
-                desc: "Qoldiq avtomatik hisoblanadi, mijozga 1–5 ballik ishonch reytingi beriladi.",
+                title: "1, 3, 6, 12 oylik rassrochka",
+                desc: "Bo'lib to'lash jadvali va qisman to'lovlar avtomatik hisoblanadi.",
               },
               {
                 icon: MessageSquareText,
-                title: "AI SMS eslatma & AI Agent",
-                desc: "Yumshoq, odatiy yoki qat'iy SMS matni va do'kon raqamlari bo'yicha AI maslahat.",
+                title: "Mijoz kabineti («Qarzlarim»)",
+                desc: "Mijozlar ham ilovani yuklab, barcha do'konlardagi qarzlari va qoldiqlarini ko'radi.",
               },
               {
                 icon: Users,
-                title: "Sotuvchi o'chira olmaydi",
-                desc: "Xodim qarz yozadi va to'lov oladi, lekin bekor qilish va hisobot faqat egasida.",
+                title: "Sotuvchi va Egasi uchun nazorat",
+                desc: "Sotuvchi qarz yozadi va hisobot ko'radi, bekor qilish va sozlamalar egasi nazoratida.",
               },
               {
                 icon: FileSpreadsheet,
-                title: "So'm/Dollar & Excel/PDF",
-                desc: "UZS va USD alohida hisoblanadi. Istalgan vaqtda Excel yoki PDF eksport qiling.",
+                title: "Qaytish prognozi & Excel/PDF",
+                desc: "Bugun, 7 kun va 30 kun ichida qaytishi kutilayotgan pullar tahlili.",
               },
             ].map((f) => (
               <div
@@ -256,15 +256,14 @@ export default function LandingPage() {
               <span className="text-sm text-[#5C6068]">/ yil</span>
             </div>
             <p className="mt-2 text-sm text-[#4B4E54]">
-              Oylik to‘lov yo‘q. Obuna tugasa ham ma’lumotingiz o‘chmaydi —
-              ko‘rish rejimida qoladi.
+              Mijozlar uchun ilova va Telegram botdan foydalanish doim bepul.
             </p>
             <ul className="mt-6 space-y-2.5 text-sm">
               {[
-                "Ovozli AI kiritish va AI maslahatchi",
-                "Daftar rasmini o'qish (OCR)",
-                "SMS eslatmalar va mijoz reytingi",
+                "Telegram bot bilan ikki tomonlama tasdiqlash",
+                "Bot va ilova orqali avtomatik eslatmalar",
                 "Xodimlar rollari va to'liq audit tarixi",
+                "1, 3, 6, 12 oylik bo'lib to'lash jadvali",
                 "Excel va PDF hisobotlar",
               ].map((item) => (
                 <li key={item} className="flex items-center gap-2">
@@ -288,7 +287,7 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-sm text-[#5C6068] sm:flex-row sm:px-6">
           <div className="flex items-center gap-2 font-semibold text-[#111214]">
             <ShieldCheck className="h-4 w-4 text-[#0F766E]" />
-            <span>Qarz AI — Clean-Room Smart Debt Ledger</span>
+            <span>Qarz AI — Xavfsiz qarz boshqaruvi</span>
           </div>
           <p>© {new Date().getFullYear()} Qarz AI. Barcha huquqlar himoyalangan.</p>
         </div>

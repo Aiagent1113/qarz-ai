@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Plus, Wallet } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { VoiceDebtModal } from "@/components/VoiceDebtModal";
+import { DebtModal } from "@/components/DebtModal";
 import { PaymentModal } from "@/components/PaymentSmsModals";
 import { formatMoney } from "@/lib/format";
 import { Lang } from "@/lib/i18n";
@@ -45,7 +45,7 @@ export default function SuppliersPage() {
   }, [loadData]);
 
   return (
-    <AppShell shopName="Qarz AI" role="owner" lang={lang} onLangChange={setLang}>
+    <AppShell lang={lang} onLangChange={setLang}>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Yetkazib beruvchilarga qarzlarim</h1>
@@ -117,10 +117,9 @@ export default function SuppliersPage() {
         ))}
       </div>
 
-      <VoiceDebtModal
+      <DebtModal
         open={openAdd}
         direction="payable"
-        initialMode="manual"
         onClose={() => setOpenAdd(false)}
         onSaved={loadData}
       />

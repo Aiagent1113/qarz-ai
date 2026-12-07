@@ -173,10 +173,13 @@ export function SmsReminderModal({
   const [message, setMessage] = useState("");
   const [smsUri, setSmsUri] = useState("");
   const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sentResult, setSentResult] = useState("");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!customerId) return;
+    setSentResult("");
     setLoading(true);
     fetch("/api/ai/sms-reminder", {
       method: "POST",
@@ -193,12 +196,38 @@ export function SmsReminderModal({
 
   if (!customerId) return null;
 
+  async function sendDualReminder() {
+    if (!customerId) return;
+    setSending(true);
+    setSentResult("");
+    try {
+      const res = await fetch("/api/reminders/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerId, tone, customMessage: message }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Xatolik");
+      if (data.sentTelegram && data.sentInApp) {
+        setSentResult("Eslatma mijozning Telegram botiga va ilovasiga yuborildi!");
+      } else if (data.sentInApp) {
+        setSentResult("Eslatma mijoz ilovasiga yuborildi (Telegram botga hali ulanmagan).");
+      } else {
+        setSentResult("Mijoz ilova/botga ulanmagan — SMS yoki nusxa olib yuborishingiz mumkin.");
+      }
+    } catch (err) {
+      setSentResult(err instanceof Error ? err.message : "Xatolik");
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
       <div className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl sm:p-6">
         <div className="flex items-center justify-between border-b border-[#E5E5E0] pb-3">
           <div>
-            <h3 className="text-base font-bold">AI SMS Eslatma</h3>
+            <h3 className="text-base font-bold">Eslatma yuborish</h3>
             <p className="text-xs text-[#5C6068]">{customerName}</p>
           </div>
           <button
@@ -236,31 +265,49 @@ export function SmsReminderModal({
 
         <textarea
           rows={4}
-          value={loading ? "AI matn yozmoqda..." : message}
+          value={loading ? "Matn tayyorlanmoqda..." : message}
           onChange={(e) => setMessage(e.target.value)}
           className="mt-3 w-full rounded-2xl border border-[#D4D4CD] p-3 text-sm outline-none focus:border-[#111214]"
         />
 
-        <div className="mt-4 flex gap-2.5">
+        {sentResult && (
+          <div className="mt-3 rounded-xl bg-[#DCFCE7] px-3 py-2 text-xs font-medium text-[#166534]">
+            {sentResult}
+          </div>
+        )}
+
+        <div className="mt-4 space-y-2">
           <button
             type="button"
-            onClick={() => {
-              navigator.clipboard.writeText(message);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[#D4D4CD] py-2.5 text-sm font-semibold hover:bg-[#EFEFE9]"
-          >
-            <Copy className="h-4 w-4" />
-            {copied ? "Nusxa olindi" : "Nusxa olish"}
-          </button>
-          <a
-            href={smsUri || "#"}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#111214] py-2.5 text-sm font-semibold text-white hover:bg-[#26282C]"
+            disabled={sending || loading}
+            onClick={sendDualReminder}
+            className="flex w-full items-center justify-center gap-1.5 rounded-full bg-[#0F766E] py-2.5 text-sm font-semibold text-white hover:bg-[#0D5E58] disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
-            SMS yuborish
-          </a>
+            {sending ? "Yuborilmoqda..." : "Bot + Ilovaga yuborish"}
+          </button>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(message);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[#D4D4CD] py-2 text-xs font-semibold hover:bg-[#EFEFE9]"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              {copied ? "Nusxa olindi" : "Nusxa olish"}
+            </button>
+            <a
+              href={smsUri || "#"}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[#D4D4CD] py-2 text-xs font-semibold hover:bg-[#EFEFE9]"
+            >
+              <Send className="h-3.5 w-3.5" />
+              SMS ochish
+            </a>
+          </div>
         </div>
       </div>
     </div>

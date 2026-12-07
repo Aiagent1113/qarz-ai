@@ -33,6 +33,7 @@ export default function CustomerDetailPage({
       remainingMinor: number;
       currency: string;
       status: string;
+      confirmationStatus: string;
       itemsNote: string | null;
       createdAt: string;
       createdBy: { fullName: string };
@@ -55,12 +56,7 @@ export default function CustomerDetailPage({
   }, [id]);
 
   return (
-    <AppShell
-      shopName="Qarz AI"
-      role="owner"
-      lang={lang}
-      onLangChange={setLang}
-    >
+    <AppShell lang={lang} onLangChange={setLang}>
       <Link
         href="/app"
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C6068] hover:text-[#111214]"
@@ -104,7 +100,7 @@ export default function CustomerDetailPage({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white"
               >
                 <MessageSquareText className="h-3.5 w-3.5" />
-                AI SMS Eslatma
+                Eslatma yuborish
               </button>
             </div>
 
@@ -134,7 +130,12 @@ export default function CustomerDetailPage({
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-bold">
-                      {formatMoney(d.amountMinor, d.currency)} ({d.status})
+                      {formatMoney(d.amountMinor, d.currency)} ({d.status}
+                      {d.confirmationStatus === "pending"
+                        ? " • kutilmoqda"
+                        : d.confirmationStatus === "disputed"
+                        ? " • rad etilgan"
+                        : ""})
                     </p>
                     <p className="text-xs text-[#5C6068]">
                       {d.itemsNote || "Izohsiz"} • {d.createdAt.slice(0, 10)} •{" "}
