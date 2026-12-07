@@ -179,7 +179,7 @@ function createBotTestHarness() {
     auditLog: {
       create: async () => ({}),
     },
-    $transaction: async <T>(fn: (tx: typeof db) => Promise<T>) => fn(db),
+    $transaction: async <T>(fn: (tx: never) => Promise<T>) => fn(db as never),
   };
 
   const deps = {

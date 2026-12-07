@@ -121,7 +121,7 @@ function createInMemoryCabinetDb() {
         return data;
       },
     },
-    $transaction: async <T>(fn: (tx: typeof db) => Promise<T>) => fn(db),
+    $transaction: async <T>(fn: (tx: never) => Promise<T>) => fn(db as never),
   };
 
   return { db, users, shops, customers, debts, payments, notifications };

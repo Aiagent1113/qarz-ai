@@ -241,8 +241,8 @@ function createInMemoryDebtDb() {
         return data;
       },
     },
-    $transaction: async <T>(arg: ((tx: typeof db) => Promise<T>) | Array<Promise<unknown>>) => {
-      if (typeof arg === "function") return arg(db);
+    $transaction: async <T>(arg: ((tx: never) => Promise<T>) | Array<Promise<unknown>>) => {
+      if (typeof arg === "function") return arg(db as never);
       return Promise.all(arg);
     },
   };
