@@ -56,6 +56,23 @@ function createInMemoryOtpDb() {
         Object.assign(row, data);
         return row;
       },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: Record<string, unknown>;
+        data: Record<string, unknown>;
+      }) => {
+        let count = 0;
+        for (const c of challenges) {
+          if (where.id && c.id !== where.id) continue;
+          if (where.phone && c.phone !== where.phone) continue;
+          if (where.consumedAt === null && c.consumedAt !== null) continue;
+          Object.assign(c, data);
+          count++;
+        }
+        return { count };
+      },
     },
     user: {
       findUnique: async ({ where }: { where: Record<string, unknown> }) => {
@@ -215,5 +232,43 @@ describe("5-digit OTP service", () => {
       db as never
     );
     assert.equal(demoRes.ok, false);
+  });
+
+  it("invalidates previous OTPs when issuing a new one and falls back to phone on stale linkToken", async () => {
+    const { db } = createInMemoryOtpDb();
+    const first = await createOtpChallenge(
+      {
+        phone: "+998905556677",
+        fullName: "Malika",
+        telegramUserId: "tg_400",
+        telegramChatId: "chat_400",
+        linkToken: "auth_old",
+      },
+      db as never
+    );
+
+    const second = await createOtpChallenge(
+      {
+        phone: "+998905556677",
+        fullName: "Malika",
+        telegramUserId: "tg_400",
+        telegramChatId: "chat_400",
+      },
+      db as never
+    );
+
+    // First OTP must no longer work after a second one was generated
+    const oldTry = await verifyAndConsumeOtp(
+      { phone: "+998905556677", code: first.code },
+      db as never
+    );
+    assert.equal(oldTry.ok, false);
+
+    // Second OTP works even if client submits a stale linkToken alongside phone
+    const secondTry = await verifyAndConsumeOtp(
+      { phone: "+998905556677", linkToken: "auth_stale_unmatched", code: second.code },
+      db as never
+    );
+    assert.equal(secondTry.ok, true);
   });
 });

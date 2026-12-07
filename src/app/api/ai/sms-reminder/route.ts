@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { sendCustomerDebtReminder } from "@/lib/services/debts";
+import { buildCustomerDebtReminderDraft } from "@/lib/services/debts";
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const res = await sendCustomerDebtReminder({
+  const res = await buildCustomerDebtReminderDraft({
     shopId: session.shop.id,
     customerId: String(body.customerId || ""),
     tone: body.tone,
@@ -20,5 +20,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: res.error }, { status: res.status });
   }
 
-  return NextResponse.json(res);
+  return NextResponse.json({ ok: true, message: res.message, smsUri: res.smsUri });
 }

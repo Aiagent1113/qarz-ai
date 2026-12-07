@@ -463,6 +463,7 @@ export default function AppHomePage() {
               isPrivileged ||
               (role === "seller" &&
                 entry.createdBy.id === me?.user.id &&
+                entry.confirmationStatus !== "confirmed" &&
                 entry.paidMinor === 0);
 
             return (

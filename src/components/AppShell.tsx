@@ -321,8 +321,8 @@ export function AppShell({
       </main>
 
       {/* Mobile Bottom Nav */}
-      <nav className="no-print fixed bottom-0 left-0 right-0 z-20 flex items-center justify-around border-t border-[#E5E5E0] bg-white px-1 py-1.5 md:hidden">
-        {navItems.slice(0, 5).map((item) => {
+      <nav className="no-print fixed bottom-0 left-0 right-0 z-20 flex items-center gap-1 overflow-x-auto border-t border-[#E5E5E0] bg-white px-2 py-1.5 md:hidden">
+        {navItems.map((item) => {
           const active =
             item.href === "/app"
               ? pathname === "/app"
@@ -331,12 +331,12 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-medium ${
+              className={`flex shrink-0 flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-medium ${
                 active ? "text-[#0F766E] font-semibold" : "text-[#5C6068]"
               }`}
             >
               <item.icon className="h-4 w-4" />
-              <span>{item.label}</span>
+              <span className="whitespace-nowrap">{item.label}</span>
             </Link>
           );
         })}

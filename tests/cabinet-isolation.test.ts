@@ -6,6 +6,7 @@ import {
   renameShop,
   switchActiveShop,
   resetShopDemoData,
+  upsertShopStaff,
 } from "../src/lib/services/cabinet";
 
 function createInMemoryCabinetDb() {
@@ -47,6 +48,13 @@ function createInMemoryCabinetDb() {
 
   const db = {
     user: {
+      findUnique: async ({ where }: { where: Record<string, unknown> }) =>
+        users.find((u) => (where.phone ? u.phone === where.phone : u.id === where.id)) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        const u = { id: `u_${seq++}`, language: "uz", ...data } as (typeof users)[number];
+        users.push(u);
+        return u;
+      },
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const u = users.find((x) => x.id === where.id);
         if (!u) throw new Error("User not found");
@@ -124,7 +132,7 @@ function createInMemoryCabinetDb() {
     $transaction: async <T>(fn: (tx: never) => Promise<T>) => fn(db as never),
   };
 
-  return { db, users, shops, customers, debts, payments, notifications };
+  return { db, users, shops, memberships, customers, debts, payments, notifications };
 }
 
 describe("cabinet and cross-shop isolation", () => {
@@ -201,5 +209,23 @@ describe("cabinet and cross-shop isolation", () => {
       assert.equal(res.role, "owner");
       assert.ok(shops.some((s) => s.name === "Yangi Do'konim"));
     }
+  });
+
+  it("blocks manager from overwriting owner role via staff management (403)", async () => {
+    const { db, memberships } = createInMemoryCabinetDb();
+    const res = await upsertShopStaff(
+      {
+        shopId: "s_1",
+        actorId: "u_seller1",
+        actorRole: "manager",
+        fullName: "Owner Hack",
+        phone: "+998901111111",
+        targetRole: "seller",
+      },
+      db as never
+    );
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.status, 403);
+    assert.equal(memberships.find((m) => m.userId === "u_owner1")?.role, "owner");
   });
 });

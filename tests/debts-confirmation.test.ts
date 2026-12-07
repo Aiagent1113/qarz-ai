@@ -13,6 +13,7 @@ import {
   processStaleConfirmations,
   recordDebtPayment,
   getShopForecastReport,
+  buildCustomerDebtReminderDraft,
 } from "../src/lib/services/debts";
 
 function createInMemoryDebtDb() {
@@ -76,25 +77,56 @@ function createInMemoryDebtDb() {
       },
     },
     customer: {
-      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
-        return (
-          customers.find((c) => {
-            if (where.shopId && c.shopId !== where.shopId) return false;
-            if (where.normalizedPhone !== undefined && c.normalizedPhone !== where.normalizedPhone)
+      findFirst: async ({
+        where,
+        include,
+      }: {
+        where: Record<string, unknown>;
+        include?: { shop?: boolean; debts?: unknown };
+      }) => {
+        const c =
+          customers.find((x) => {
+            if (where.id && x.id !== where.id) return false;
+            if (where.shopId && x.shopId !== where.shopId) return false;
+            if (where.normalizedPhone !== undefined && x.normalizedPhone !== where.normalizedPhone)
               return false;
             if (
               where.name &&
               typeof where.name === "object" &&
               (where.name as { equals?: string }).equals &&
-              String(c.name).toLowerCase() !==
+              String(x.name).toLowerCase() !==
                 String((where.name as { equals: string }).equals).toLowerCase()
             )
               return false;
             return true;
-          }) ?? null
-        );
+          }) ?? null;
+        if (!c) return null;
+        return {
+          ...c,
+          ...(include?.shop ? { shop: shops.find((s) => s.id === c.shopId)! } : {}),
+          ...(include?.debts
+            ? {
+                debts: debts.filter(
+                  (d) =>
+                    d.customerId === c.id &&
+                    d.status === "active" &&
+                    d.direction === "receivable" &&
+                    (d.confirmationStatus === "confirmed" ||
+                      d.confirmationStatus === "not_required")
+                ),
+              }
+            : {}),
+        };
       },
       create: async ({ data }: { data: Record<string, unknown> }) => {
+        if (
+          data.normalizedPhone &&
+          customers.some(
+            (x) => x.shopId === data.shopId && x.normalizedPhone === data.normalizedPhone
+          )
+        ) {
+          throw new Error("P2002 Unique constraint failed on [shopId, normalizedPhone]");
+        }
         const c = { id: `cust_${seq++}`, ratingScore: 5, ratingSummary: null, ...data };
         customers.push(c);
         return c;
@@ -102,6 +134,13 @@ function createInMemoryDebtDb() {
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const c = customers.find((x) => x.id === where.id);
         if (!c) throw new Error("Customer not found");
+        const nextNorm = data.normalizedPhone !== undefined ? data.normalizedPhone : c.normalizedPhone;
+        if (
+          nextNorm &&
+          customers.some((x) => x.id !== c.id && x.shopId === c.shopId && x.normalizedPhone === nextNorm)
+        ) {
+          throw new Error("P2002 Unique constraint failed on [shopId, normalizedPhone]");
+        }
         Object.assign(c, data);
         return c;
       },
@@ -170,6 +209,9 @@ function createInMemoryDebtDb() {
         let count = 0;
         for (const d of debts) {
           if (where.id && d.id !== where.id) continue;
+          if (where.status && d.status !== where.status) continue;
+          if (where.confirmationStatus && d.confirmationStatus !== where.confirmationStatus) continue;
+          if (where.paidMinor !== undefined && d.paidMinor !== where.paidMinor) continue;
           if (where.staleWarningSentAt === null && d.staleWarningSentAt !== null) continue;
           Object.assign(d, data);
           count++;
@@ -475,5 +517,116 @@ describe("debt confirmation, 5-min stale alerts, payments & hard delete", () => 
     assert.equal(delRes.ok, true);
     assert.equal(debts.length, 0);
     assert.equal(installments.length, 0);
+  });
+
+  it("isolates phone-less customers, avoids P2002 on edit, rebuilds installments, and rejects invalid dueDate", async () => {
+    const { db, debts, installments } = createInMemoryDebtDb();
+
+    // Two phone-less customers named "Aziz" must NOT share the same Customer row
+    const d1 = await createShopDebt(
+      {
+        shopId: "s_1",
+        userId: "u_seller",
+        customerName: "Aziz",
+        amountMinor: 100000,
+        installmentCount: 1,
+        requireConfirmation: true,
+      },
+      { db: db as never, sendTg: async () => true }
+    );
+    const d2 = await createShopDebt(
+      {
+        shopId: "s_1",
+        userId: "u_seller",
+        customerName: "Aziz",
+        amountMinor: 300000,
+        installmentCount: 3,
+        requireConfirmation: true,
+      },
+      { db: db as never, sendTg: async () => true }
+    );
+    assert.equal(d1.ok && d2.ok, true);
+    if (!d1.ok || !d2.ok) return;
+    assert.notEqual(d1.debt.customerId, d2.debt.customerId);
+
+    // Existing customer with +998902222222 exists in shop
+    await createShopDebt(
+      {
+        shopId: "s_1",
+        userId: "u_seller",
+        customerName: "Sadulla",
+        phone: "+998902222222",
+        amountMinor: 50000,
+        installmentCount: 1,
+        requireConfirmation: false,
+      },
+      { db: db as never, sendTg: async () => true }
+    );
+
+    // Editing d2 to attach +998902222222 and new amount must NOT hit P2002 and must rebuild 3 installments
+    const edited = await editAndResendDebt(
+      {
+        shopId: "s_1",
+        userId: "u_seller",
+        debtId: d2.debt.id,
+        phone: "+998902222222",
+        amountMinor: 600000,
+      },
+      { db: db as never, sendTg: async () => true }
+    );
+    assert.equal(edited.ok, true);
+    const d2Insts = installments.filter((i) => i.debtId === d2.debt.id);
+    assert.equal(d2Insts.length, 3);
+    assert.equal(d2Insts[0].amountMinor, 200000);
+    assert.equal(debts.find((d) => d.id === d1.debt.id)?.customerId !== debts.find((d) => d.id === d2.debt.id)?.customerId, true);
+
+    // Invalid dueDate returns 400
+    const badDate = await editAndResendDebt(
+      { shopId: "s_1", userId: "u_seller", debtId: d2.debt.id, dueDate: "not-a-date" },
+      { db: db as never, sendTg: async () => true }
+    );
+    assert.equal(badDate.ok, false);
+    if (!badDate.ok) assert.equal(badDate.status, 400);
+  });
+
+  it("blocks seller from hard-deleting customer-confirmed debt and builds reminder draft without sending", async () => {
+    const { db, notifications } = createInMemoryDebtDb();
+    let tgCalls = 0;
+
+    const created = await createShopDebt(
+      {
+        shopId: "s_1",
+        userId: "u_seller",
+        customerName: "Sadulla aka",
+        phone: "+998902222222",
+        amountMinor: 200000,
+        installmentCount: 1,
+        requireConfirmation: true,
+      },
+      { db: db as never, sendTg: async () => true }
+    );
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+
+    await confirmCustomerDebt(
+      { debtId: created.debt.id, userId: "u_cust", userPhone: "+998902222222" },
+      { db: db as never, sendTg: async () => true }
+    );
+
+    const sellerDelete = await hardDeleteDebt(
+      { shopId: "s_1", userId: "u_seller", role: "seller", debtId: created.debt.id },
+      { db: db as never }
+    );
+    assert.equal(sellerDelete.ok, false);
+    if (!sellerDelete.ok) assert.equal(sellerDelete.status, 403);
+
+    const notifCountBefore = notifications.length;
+    const draft = await buildCustomerDebtReminderDraft(
+      { shopId: "s_1", customerId: created.debt.customerId, tone: "strict", language: "uz" },
+      { db: db as never, sendTg: async () => { tgCalls++; return true; } }
+    );
+    assert.equal(draft.ok, true);
+    assert.equal(notifications.length, notifCountBefore);
+    assert.equal(tgCalls, 0);
   });
 });

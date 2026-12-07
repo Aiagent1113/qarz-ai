@@ -31,7 +31,7 @@ function createBotTestHarness() {
   const notifications: Array<Record<string, unknown>> = [];
   let seq = 1;
 
-  const hydrateDebt = (d: Record<string, unknown>) => ({
+  const hydrateDebt = (d: Record<string, unknown>): Record<string, unknown> => ({
     ...d,
     shop: shops.find((s) => s.id === d.shopId)!,
     customer: customers.find((c) => c.id === d.customerId)!,
@@ -108,6 +108,22 @@ function createBotTestHarness() {
     },
     otpChallenge: {
       count: async () => 0,
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: Record<string, unknown>;
+        data: Record<string, unknown>;
+      }) => {
+        let count = 0;
+        for (const c of challenges) {
+          if (where.phone && c.phone !== where.phone) continue;
+          if (where.consumedAt === null && c.consumedAt !== null) continue;
+          Object.assign(c, data);
+          count++;
+        }
+        return { count };
+      },
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const c = { id: `otp_${seq++}`, attempts: 0, consumedAt: null, createdAt: new Date(), ...data };
         challenges.push(c);
@@ -122,12 +138,27 @@ function createBotTestHarness() {
           return true;
         }) ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
+        if (
+          data.normalizedPhone &&
+          customers.some(
+            (x) => x.shopId === data.shopId && x.normalizedPhone === data.normalizedPhone
+          )
+        ) {
+          throw new Error("P2002 Unique constraint failed on [shopId, normalizedPhone]");
+        }
         const c = { id: `c_${seq++}`, ratingScore: 5, ...data };
         customers.push(c);
         return c;
       },
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const c = customers.find((x) => x.id === where.id)!;
+        const nextNorm = data.normalizedPhone !== undefined ? data.normalizedPhone : c.normalizedPhone;
+        if (
+          nextNorm &&
+          customers.some((x) => x.id !== c.id && x.shopId === c.shopId && x.normalizedPhone === nextNorm)
+        ) {
+          throw new Error("P2002 Unique constraint failed on [shopId, normalizedPhone]");
+        }
         Object.assign(c, data);
         return c;
       },
@@ -198,7 +229,7 @@ function createBotTestHarness() {
     },
   };
 
-  return { deps, users, debts, challenges, sentMessages, callbackAnswers };
+  return { db, customers, deps, users, debts, challenges, sentMessages, callbackAnswers };
 }
 
 describe("Telegram bot handler", () => {
@@ -368,5 +399,94 @@ describe("Telegram bot handler", () => {
       h.deps
     );
     assert.match(h.sentMessages.at(-1)!.text, /500/);
+  });
+
+  it("rejects contact without user_id, ignores group chats, handles invite P2002 safely, and lets menu override awaiting_debt_text", async () => {
+    const h = createBotTestHarness();
+
+    // Group chat must be ignored completely (no OTP/debt leak)
+    const msgBefore = h.sentMessages.length;
+    await handleTelegramUpdate(
+      {
+        update_id: 20,
+        message: { chat: { id: -99999 }, from: { id: 1001 }, text: "🔑 Ilovaga kirish kodi" },
+      } as TelegramUpdate,
+      h.deps
+    );
+    assert.equal(h.sentMessages.length, msgBefore);
+
+    // Contact card missing user_id must be rejected
+    await handleTelegramUpdate(
+      { update_id: 21, message: { chat: { id: 3003 }, from: { id: 3003 }, text: "/start" } } as TelegramUpdate,
+      h.deps
+    );
+    await handleTelegramUpdate(
+      { update_id: 22, message: { chat: { id: 3003 }, from: { id: 3003 }, text: "Attacker" } } as TelegramUpdate,
+      h.deps
+    );
+    await handleTelegramUpdate(
+      {
+        update_id: 23,
+        message: {
+          chat: { id: 3003 },
+          from: { id: 3003 },
+          contact: { phone_number: "+998901111111", first_name: "Ali" },
+        },
+      } as TelegramUpdate,
+      h.deps
+    );
+    assert.equal(h.challenges.length, 0);
+
+    // Menu button clicked while inside awaiting_debt_text must run menu command, not parse button as debt
+    await handleTelegramUpdate(
+      { update_id: 24, message: { chat: { id: 1001 }, from: { id: 1001 }, text: "➕ Qarz yozish" } } as TelegramUpdate,
+      h.deps
+    );
+    await handleTelegramUpdate(
+      { update_id: 25, message: { chat: { id: 1001 }, from: { id: 1001 }, text: "📊 Hisobot va tahlil" } } as TelegramUpdate,
+      h.deps
+    );
+    assert.match(h.sentMessages.at(-1)!.text, /Hisobot/);
+
+    // Invite claim when shop already has a Customer with that normalizedPhone must re-point debt instead of P2002
+    const existingCust = await h.db.customer.create({
+      data: { shopId: "s_1", name: "Mijoz Old", phone: "+998904445566", normalizedPhone: "+998904445566" },
+    });
+    const phoneLessCust = await h.db.customer.create({
+      data: { shopId: "s_1", name: "Mijoz New", phone: null, normalizedPhone: null },
+    });
+    const invitedDebt = await h.db.debtEntry.create({
+      data: {
+        shopId: "s_1",
+        customerId: phoneLessCust.id,
+        direction: "receivable",
+        amountMinor: 90000,
+        currency: "UZS",
+        confirmationStatus: "pending",
+        inviteToken: "inv_test123",
+        createdById: "u_seller",
+      },
+    });
+    await handleTelegramUpdate(
+      { update_id: 26, message: { chat: { id: 4004 }, from: { id: 4004 }, text: "/start inv_test123" } } as TelegramUpdate,
+      h.deps
+    );
+    await handleTelegramUpdate(
+      { update_id: 27, message: { chat: { id: 4004 }, from: { id: 4004 }, text: "Mijoz Old" } } as TelegramUpdate,
+      h.deps
+    );
+    await handleTelegramUpdate(
+      {
+        update_id: 28,
+        message: {
+          chat: { id: 4004 },
+          from: { id: 4004 },
+          contact: { phone_number: "+998904445566", first_name: "Mijoz", user_id: 4004 },
+        },
+      } as TelegramUpdate,
+      h.deps
+    );
+    const updatedDebt = h.debts.find((d) => d.id === (invitedDebt as { id: string }).id);
+    assert.equal(updatedDebt?.customerId, existingCust.id);
   });
 });

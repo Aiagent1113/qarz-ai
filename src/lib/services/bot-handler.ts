@@ -85,17 +85,38 @@ async function claimInviteAndListPending(
     });
     if (
       invitedDebt &&
+      invitedDebt.status === "active" &&
+      invitedDebt.confirmationStatus === "pending" &&
       (!invitedDebt.customer.normalizedPhone ||
         invitedDebt.customer.normalizedPhone === params.phone)
     ) {
-      await db.customer.update({
-        where: { id: invitedDebt.customerId },
-        data: {
-          phone: params.phone,
-          normalizedPhone: params.phone,
-          userId: params.userId,
-        },
-      });
+      if (!invitedDebt.customer.normalizedPhone) {
+        await db.$transaction(async (tx) => {
+          const existingForPhone = await tx.customer.findFirst({
+            where: { shopId: invitedDebt.shopId, normalizedPhone: params.phone },
+          });
+          if (existingForPhone) {
+            await tx.debtEntry.update({
+              where: { id: invitedDebt.id },
+              data: { customerId: existingForPhone.id },
+            });
+          } else {
+            await tx.customer.update({
+              where: { id: invitedDebt.customerId },
+              data: {
+                phone: params.phone,
+                normalizedPhone: params.phone,
+                userId: params.userId,
+              },
+            });
+          }
+        });
+      } else if (!invitedDebt.customer.userId) {
+        await db.customer.update({
+          where: { id: invitedDebt.customerId },
+          data: { userId: params.userId },
+        });
+      }
     }
   }
 
@@ -144,24 +165,30 @@ async function sendOtpToChat(
   deps: BotDeps
 ) {
   const sendTg = deps.sendTg ?? sendTelegramMessage;
-  const { code } = await createOtpChallenge(
-    {
-      phone: params.user.phone,
-      fullName: params.user.fullName,
-      telegramUserId: params.tgUserId,
-      telegramChatId: params.chatId,
-      linkToken: params.linkToken,
-    },
-    deps.db
-  );
+  try {
+    const { code } = await createOtpChallenge(
+      {
+        phone: params.user.phone,
+        fullName: params.user.fullName,
+        telegramUserId: params.tgUserId,
+        telegramChatId: params.chatId,
+        linkToken: params.linkToken,
+      },
+      deps.db
+    );
 
-  await sendTg(
-    params.chatId,
-    `<b>🔑 Ilovaga kirish kodi:</b> <code>${code}</code>\n\n` +
-      `Ushbu 5 xonali kod <b>5 daqiqa</b> amal qiladi.\n` +
-      `Ilovaga qaytib telefon raqamingiz (${escapeHtml(params.user.phone)}) va kodni kiriting.`,
-    buildMainMenuKeyboard(params.isStaff)
-  );
+    await sendTg(
+      params.chatId,
+      `<b>🔑 Ilovaga kirish kodi:</b> <code>${code}</code>\n\n` +
+        `Ushbu 5 xonali kod <b>5 daqiqa</b> amal qiladi.\n` +
+        `Ilovaga qaytib telefon raqamingiz (${escapeHtml(params.user.phone)}) va kodni kiriting.`,
+      buildMainMenuKeyboard(params.isStaff)
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Kod yaratishda xatolik yuz berdi.";
+    await sendTg(params.chatId, `⏳ ${escapeHtml(message)}`, buildMainMenuKeyboard(params.isStaff));
+  }
 }
 
 async function handleStaffMenuAction(
@@ -408,6 +435,14 @@ async function handleCallbackQuery(
       return;
     }
 
+    const memberForDraft = user.memberships.find(
+      (m) => m.shopId === draft.shopId && m.status === "active"
+    );
+    if (!memberForDraft) {
+      await answerCb(cb.id, "Bu do'konga ruxsatingiz yo'q", true);
+      return;
+    }
+
     const requireConfirmation = action === "confirm";
     const res = await createShopDebt(
       {
@@ -508,6 +543,10 @@ export async function handleTelegramUpdate(
 
   const chatId = String(msg.chat.id);
   const tgUserId = String(msg.from.id);
+  // Private chats only — never post OTPs or private debt data in group chats
+  if (chatId !== tgUserId) {
+    return { ok: true };
+  }
   const tgUsername = msg.from.username ?? null;
   const text = (msg.text || "").trim();
 
@@ -601,10 +640,14 @@ export async function handleTelegramUpdate(
       );
       return { ok: true };
     }
-    if (msg.contact.user_id !== undefined && String(msg.contact.user_id) !== tgUserId) {
+    if (
+      msg.contact.user_id === undefined ||
+      msg.contact.user_id === null ||
+      String(msg.contact.user_id) !== tgUserId
+    ) {
       await sendTg(
         chatId,
-        "❌ Boshqa odamning kontaktini yuborish mumkin emas. O'zingizning raqamingizni ulashing.",
+        "❌ Boshqa odamning yoki tashqi kontakt kartasini yuborish mumkin emas. O'zingizning raqamingizni tugma orqali ulashing.",
         buildRequestContactKeyboard()
       );
       return { ok: true };
@@ -670,23 +713,92 @@ export async function handleTelegramUpdate(
       deps
     );
 
-    if (payload.inviteToken || true) {
-      await claimInviteAndListPending(
-        {
-          userId: user.id,
-          phone: user.phone,
-          inviteToken: payload.inviteToken,
-          chatId,
-        },
-        deps
-      );
-    }
+    await claimInviteAndListPending(
+      {
+        userId: user.id,
+        phone: user.phone,
+        inviteToken: payload.inviteToken,
+        chatId,
+      },
+      deps
+    );
     return { ok: true };
   }
 
   if (!existingUser) {
     await sendTg(chatId, "Boshlash uchun /start buyrug'ini yuboring.");
     return { ok: true };
+  }
+
+  const MENU_COMMANDS = new Set([
+    "🔑 Ilovaga kirish kodi",
+    "💳 Mening qarzlarim",
+    "⏳ Tasdiqlash kutilmoqda",
+    "➕ Qarz yozish",
+    "📊 Hisobot va tahlil",
+    "🔔 Eslatma yuborish",
+  ]);
+
+  if (MENU_COMMANDS.has(text)) {
+    if (session && session.step !== "idle") {
+      await db.telegramSession.upsert({
+        where: { chatId },
+        create: { chatId, step: "idle", payloadJson: null },
+        update: { step: "idle", payloadJson: null },
+      });
+    }
+
+    if (text === "🔑 Ilovaga kirish kodi") {
+      await sendOtpToChat({ user: existingUser, tgUserId, chatId, isStaff }, deps);
+      return { ok: true };
+    }
+
+    if (text === "💳 Mening qarzlarim") {
+      const data = await listCustomerMyDebts(
+        { id: existingUser.id, phone: existingUser.phone },
+        deps
+      );
+      const activeItems = data.active as Array<{
+        amountMinor: number;
+        paidMinor: number;
+        remainingMinor: number;
+        currency: string;
+        dueDate: Date | null;
+        shop: { name: string };
+      }>;
+
+      const lines =
+        activeItems.length > 0
+          ? activeItems
+              .slice(0, 10)
+              .map(
+                (d) =>
+                  `• <b>${escapeHtml(d.shop.name)}</b>: qoldiq <b>${formatMoney(d.remainingMinor, d.currency)}</b> (jami ${formatMoney(d.amountMinor, d.currency)})`
+              )
+              .join("\n")
+          : "Sizda faol qarzlar yo'q.";
+
+      await sendTg(
+        chatId,
+        `<b>💳 Mening qarzlarim</b>\n\n` +
+          `Jami qoldiq: <b>${formatMoney(data.summary.totalUzs, "UZS")}</b> / <b>${formatMoney(data.summary.totalUsd, "USD")}</b>\n` +
+          `Tasdiqlash kutilayotganlar: <b>${data.pending.length} ta</b>\n\n${lines}`,
+        buildMainMenuKeyboard(isStaff)
+      );
+      return { ok: true };
+    }
+
+    if (text === "⏳ Tasdiqlash kutilmoqda") {
+      await claimInviteAndListPending(
+        { userId: existingUser.id, phone: existingUser.phone, chatId },
+        deps
+      );
+      return { ok: true };
+    }
+
+    if (isStaff && (await handleStaffMenuAction({ text, chatId, user: existingUser }, deps))) {
+      return { ok: true };
+    }
   }
 
   // Dispute reason input
@@ -749,59 +861,6 @@ export async function handleTelegramUpdate(
         },
       }
     );
-    return { ok: true };
-  }
-
-  // Menu commands
-  if (text === "🔑 Ilovaga kirish kodi") {
-    await sendOtpToChat({ user: existingUser, tgUserId, chatId, isStaff }, deps);
-    return { ok: true };
-  }
-
-  if (text === "💳 Mening qarzlarim") {
-    const data = await listCustomerMyDebts(
-      { id: existingUser.id, phone: existingUser.phone },
-      deps
-    );
-    const activeItems = data.active as Array<{
-      amountMinor: number;
-      paidMinor: number;
-      remainingMinor: number;
-      currency: string;
-      dueDate: Date | null;
-      shop: { name: string };
-    }>;
-
-    const lines =
-      activeItems.length > 0
-        ? activeItems
-            .slice(0, 10)
-            .map(
-              (d) =>
-                `• <b>${escapeHtml(d.shop.name)}</b>: qoldiq <b>${formatMoney(d.remainingMinor, d.currency)}</b> (jami ${formatMoney(d.amountMinor, d.currency)})`
-            )
-            .join("\n")
-        : "Sizda faol qarzlar yo'q.";
-
-    await sendTg(
-      chatId,
-      `<b>💳 Mening qarzlarim</b>\n\n` +
-        `Jami qoldiq: <b>${formatMoney(data.summary.totalUzs, "UZS")}</b> / <b>${formatMoney(data.summary.totalUsd, "USD")}</b>\n` +
-        `Tasdiqlash kutilayotganlar: <b>${data.pending.length} ta</b>\n\n${lines}`,
-      buildMainMenuKeyboard(isStaff)
-    );
-    return { ok: true };
-  }
-
-  if (text === "⏳ Tasdiqlash kutilmoqda") {
-    await claimInviteAndListPending(
-      { userId: existingUser.id, phone: existingUser.phone, chatId },
-      deps
-    );
-    return { ok: true };
-  }
-
-  if (isStaff && (await handleStaffMenuAction({ text, chatId, user: existingUser }, deps))) {
     return { ok: true };
   }
 

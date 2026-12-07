@@ -61,16 +61,23 @@ export async function createOtpChallenge(
   const code = generateFiveDigitCode();
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
-  await db.otpChallenge.create({
-    data: {
-      phone: normalizedPhone,
-      codeHash: hashOtpCode(normalizedPhone, code),
-      telegramUserId: params.telegramUserId,
-      telegramChatId: params.telegramChatId,
-      fullName: params.fullName.trim() || "Foydalanuvchi",
-      linkToken: params.linkToken || null,
-      expiresAt,
-    },
+  await db.$transaction(async (tx) => {
+    await tx.otpChallenge.updateMany({
+      where: { phone: normalizedPhone, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+
+    await tx.otpChallenge.create({
+      data: {
+        phone: normalizedPhone,
+        codeHash: hashOtpCode(normalizedPhone, code),
+        telegramUserId: params.telegramUserId,
+        telegramChatId: params.telegramChatId,
+        fullName: params.fullName.trim() || "Foydalanuvchi",
+        linkToken: params.linkToken || null,
+        expiresAt,
+      },
+    });
   });
 
   return { code, expiresAt };
@@ -118,13 +125,19 @@ export async function verifyAndConsumeOtp(
     };
   }
 
-  const challenge = await db.otpChallenge.findFirst({
-    where: {
-      consumedAt: null,
-      ...(cleanLinkToken ? { linkToken: cleanLinkToken } : { phone: normalizedPhone! }),
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  let challenge = cleanLinkToken
+    ? await db.otpChallenge.findFirst({
+        where: { consumedAt: null, linkToken: cleanLinkToken },
+        orderBy: { createdAt: "desc" },
+      })
+    : null;
+
+  if (!challenge && normalizedPhone) {
+    challenge = await db.otpChallenge.findFirst({
+      where: { consumedAt: null, phone: normalizedPhone },
+      orderBy: { createdAt: "desc" },
+    });
+  }
 
   if (!challenge) {
     return {
@@ -160,8 +173,8 @@ export async function verifyAndConsumeOtp(
 
   if (!verifyOtpHash(challenge.phone, code, challenge.codeHash)) {
     const nextAttempts = challenge.attempts + 1;
-    await db.otpChallenge.update({
-      where: { id: challenge.id },
+    await db.otpChallenge.updateMany({
+      where: { id: challenge.id, consumedAt: null },
       data: {
         attempts: nextAttempts,
         ...(nextAttempts >= MAX_OTP_ATTEMPTS ? { consumedAt: new Date() } : {}),
@@ -177,13 +190,15 @@ export async function verifyAndConsumeOtp(
     };
   }
 
-  const user = await db.$transaction(async (tx) => {
-    await tx.otpChallenge.update({
-      where: { id: challenge.id },
+  const txResult = await db.$transaction(async (tx) => {
+    const claimed = await tx.otpChallenge.updateMany({
+      where: { id: challenge.id, consumedAt: null },
       data: { consumedAt: new Date() },
     });
+    if (claimed.count !== 1) {
+      return null;
+    }
 
-    // Clear stale telegramUserId link from any different phone to avoid P2002
     await tx.user.updateMany({
       where: {
         telegramUserId: challenge.telegramUserId,
@@ -225,14 +240,22 @@ export async function verifyAndConsumeOtp(
     });
   });
 
+  if (!txResult) {
+    return {
+      ok: false,
+      status: 401,
+      error: "Kod allaqachon ishlatilgan. Botdan yangi kod oling.",
+    };
+  }
+
   return {
     ok: true,
     user: {
-      id: user.id,
-      phone: user.phone,
-      fullName: user.fullName,
-      language: user.language,
-      activeShopId: (user as { activeShopId?: string | null }).activeShopId ?? null,
+      id: txResult.id,
+      phone: txResult.phone,
+      fullName: txResult.fullName,
+      language: txResult.language,
+      activeShopId: (txResult as { activeShopId?: string | null }).activeShopId ?? null,
     },
   };
 }

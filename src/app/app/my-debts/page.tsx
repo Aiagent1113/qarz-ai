@@ -278,6 +278,18 @@ export default function MyDebtsPage() {
                     )}
                   </div>
                 </div>
+                {d.payments && d.payments.length > 0 && (
+                  <div className="mt-2.5 space-y-1 border-t border-[#EFEFE9] pt-2 text-[11px] text-[#4B4E54]">
+                    {d.payments.map((p) => (
+                      <div key={p.id} className="flex justify-between">
+                        <span>To&apos;lov • {p.createdAt.slice(0, 10)}</span>
+                        <span className="font-semibold text-[#166534]">
+                          +{formatMoney(p.amountMinor, p.currency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))
           )}

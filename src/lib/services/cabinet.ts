@@ -1,4 +1,5 @@
-import { canResetDemo, type Role } from "../auth-core";
+import { canManageStaff, canResetDemo, type Role } from "../auth-core";
+import { normalizePhoneUz } from "../phone";
 
 type CabinetDb = typeof import("../prisma").prisma;
 
@@ -205,4 +206,90 @@ export async function resetShopDemoData(
   });
 
   return { ok: true as const };
+}
+
+export async function upsertShopStaff(
+  params: {
+    shopId: string;
+    actorId: string;
+    actorRole: Role | "customer";
+    fullName: string;
+    phone: string;
+    targetRole?: string;
+  },
+  dbArg?: CabinetDb
+) {
+  const db = dbArg ?? (await getDefaultDb());
+  if (!canManageStaff(params.actorRole)) {
+    return { ok: false as const, status: 403, error: "Forbidden" };
+  }
+
+  const normalizedPhone = normalizePhoneUz(params.phone);
+  const cleanName = String(params.fullName || "").trim();
+  if (cleanName.length < 2 || !normalizedPhone) {
+    return {
+      ok: false as const,
+      status: 400,
+      error: "Ism va to'g'ri telefon raqami kiritilishi shart",
+    };
+  }
+
+  let user = await db.user.findUnique({ where: { phone: normalizedPhone } });
+  if (!user) {
+    user = await db.user.create({
+      data: {
+        phone: normalizedPhone,
+        fullName: cleanName,
+        activeShopId: params.shopId,
+      },
+    });
+  } else if (!user.activeShopId) {
+    user = await db.user.update({
+      where: { id: user.id },
+      data: { activeShopId: params.shopId },
+    });
+  }
+
+  const existingMember = await db.shopMember.findUnique({
+    where: { shopId_userId: { shopId: params.shopId, userId: user.id } },
+  });
+  if (existingMember?.role === "owner") {
+    return {
+      ok: false as const,
+      status: 403,
+      error: "Do'kon egasining rolini o'zgartirish mumkin emas",
+    };
+  }
+
+  const safeRole = params.targetRole === "manager" ? "manager" : "seller";
+  const member = await db.shopMember.upsert({
+    where: { shopId_userId: { shopId: params.shopId, userId: user.id } },
+    update: { role: safeRole, status: "active" },
+    create: {
+      shopId: params.shopId,
+      userId: user.id,
+      role: safeRole,
+      status: "active",
+    },
+    include: {
+      user: { select: { id: true, fullName: true, phone: true } },
+    },
+  });
+
+  await db.auditLog.create({
+    data: {
+      shopId: params.shopId,
+      actorId: params.actorId,
+      action: "STAFF_ADDED",
+      entityType: "ShopMember",
+      entityId: member.id,
+      metadataJson: JSON.stringify({
+        fullName: cleanName,
+        phone: normalizedPhone,
+        role: safeRole,
+      }),
+    },
+  });
+
+  return { ok: true as const, member };
 }

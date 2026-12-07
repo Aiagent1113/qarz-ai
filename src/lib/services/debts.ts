@@ -174,9 +174,7 @@ export async function createShopDebt(
     ? await db.customer.findFirst({
         where: { shopId: input.shopId, normalizedPhone },
       })
-    : await db.customer.findFirst({
-        where: { shopId: input.shopId, name: { equals: customerName }, normalizedPhone: null },
-      });
+    : null;
 
   const linkedUser = normalizedPhone
     ? await db.user.findUnique({ where: { phone: normalizedPhone } })
@@ -202,6 +200,9 @@ export async function createShopDebt(
   const startDue = input.dueDate
     ? new Date(input.dueDate)
     : new Date(Date.now() + 30 * 86400000);
+  if (Number.isNaN(startDue.getTime())) {
+    return { ok: false as const, status: 400, error: "Qaytarish muddati noto'g'ri formatda" };
+  }
   const inviteToken = requireConfirmation
     ? `inv_${crypto.randomBytes(10).toString("hex")}`
     : null;
@@ -302,7 +303,12 @@ export async function processStaleConfirmations(
 
   for (const debt of staleDebts) {
     const claimed = await db.debtEntry.updateMany({
-      where: { id: debt.id, staleWarningSentAt: null },
+      where: {
+        id: debt.id,
+        status: "active",
+        confirmationStatus: "pending",
+        staleWarningSentAt: null,
+      },
       data: { staleWarningSentAt: now },
     });
     if (claimed.count !== 1) continue;
@@ -490,9 +496,9 @@ export async function editAndResendDebt(
       : debt.currency;
 
   const nextInstallments =
-    params.installmentCount !== undefined ? Math.round(Number(params.installmentCount)) : 1;
+    params.installmentCount !== undefined ? Math.round(Number(params.installmentCount)) : undefined;
   if (
-    params.installmentCount !== undefined &&
+    nextInstallments !== undefined &&
     !ALLOWED_INSTALLMENTS.includes(nextInstallments as (typeof ALLOWED_INSTALLMENTS)[number])
   ) {
     return { ok: false as const, status: 400, error: "Bo'lib to'lash 1, 3, 6 yoki 12 oy bo'lishi kerak" };
@@ -502,6 +508,9 @@ export async function editAndResendDebt(
     params.dueDate !== undefined && params.dueDate !== null
       ? new Date(params.dueDate)
       : debt.dueDate ?? new Date(Date.now() + 30 * 86400000);
+  if (Number.isNaN(nextDue.getTime())) {
+    return { ok: false as const, status: 400, error: "Qaytarish muddati noto'g'ri formatda" };
+  }
 
   let nextPhone = debt.customer.normalizedPhone;
   if (params.phone !== undefined) {
@@ -514,26 +523,75 @@ export async function editAndResendDebt(
 
   const inviteToken = debt.inviteToken || `inv_${crypto.randomBytes(10).toString("hex")}`;
   const now = new Date();
+  const nextCustomerName = params.customerName?.trim() || debt.customer.name;
 
   const updated = await db.$transaction(async (tx) => {
-    if (params.customerName !== undefined || params.phone !== undefined) {
+    let targetCustomerId = debt.customerId;
+
+    if (params.phone !== undefined && nextPhone !== debt.customer.normalizedPhone) {
       const linkedUser = nextPhone
         ? await tx.user.findUnique({ where: { phone: nextPhone } })
         : null;
+
+      if (nextPhone) {
+        const existingForPhone = await tx.customer.findFirst({
+          where: { shopId: params.shopId, normalizedPhone: nextPhone },
+        });
+        if (existingForPhone) {
+          targetCustomerId = existingForPhone.id;
+          if (linkedUser && !existingForPhone.userId) {
+            await tx.customer.update({
+              where: { id: existingForPhone.id },
+              data: { userId: linkedUser.id },
+            });
+          }
+        } else {
+          const newCust = await tx.customer.create({
+            data: {
+              shopId: params.shopId,
+              name: nextCustomerName,
+              phone: nextPhone,
+              normalizedPhone: nextPhone,
+              userId: linkedUser?.id ?? null,
+            },
+          });
+          targetCustomerId = newCust.id;
+        }
+      } else {
+        const newCust = await tx.customer.create({
+          data: {
+            shopId: params.shopId,
+            name: nextCustomerName,
+            phone: null,
+            normalizedPhone: null,
+            userId: null,
+          },
+        });
+        targetCustomerId = newCust.id;
+      }
+    } else if (params.customerName?.trim() && params.customerName.trim() !== debt.customer.name) {
       await tx.customer.update({
         where: { id: debt.customerId },
-        data: {
-          ...(params.customerName?.trim() ? { name: params.customerName.trim() } : {}),
-          ...(params.phone !== undefined
-            ? { phone: nextPhone, normalizedPhone: nextPhone, userId: linkedUser?.id ?? null }
-            : {}),
-        },
+        data: { name: params.customerName.trim() },
       });
     }
 
-    if (params.installmentCount !== undefined) {
+    const shouldRebuildInstallments =
+      nextInstallments !== undefined ||
+      params.amountMinor !== undefined ||
+      params.dueDate !== undefined;
+
+    if (shouldRebuildInstallments) {
+      const existingInsts = await tx.installment.findMany({ where: { debtId: debt.id } });
+      const resolvedCount =
+        nextInstallments ??
+        (ALLOWED_INSTALLMENTS.includes(
+          existingInsts.length as (typeof ALLOWED_INSTALLMENTS)[number]
+        )
+          ? existingInsts.length
+          : 1);
       await tx.installment.deleteMany({ where: { debtId: debt.id } });
-      const rows = buildInstallmentRows(nextAmount, nextInstallments, nextDue);
+      const rows = buildInstallmentRows(nextAmount, resolvedCount, nextDue);
       if (rows.length > 0) {
         await tx.installment.createMany({
           data: rows.map((r) => ({ ...r, debtId: debt.id })),
@@ -544,6 +602,7 @@ export async function editAndResendDebt(
     const resDebt = await tx.debtEntry.update({
       where: { id: debt.id },
       data: {
+        customerId: targetCustomerId,
         amountMinor: nextAmount,
         currency: nextCurrency,
         dueDate: nextDue,
@@ -618,6 +677,7 @@ export async function hardDeleteDebt(
   const isSellerOwnDeletable =
     params.role === "seller" &&
     debt.createdById === params.userId &&
+    debt.confirmationStatus !== "confirmed" &&
     (debt.confirmationStatus === "pending" ||
       debt.confirmationStatus === "disputed" ||
       debt.paidMinor === 0);
@@ -921,37 +981,67 @@ export async function recordDebtPayment(
   }
 
   const payAmount = Math.round(Number(params.amountMinor) || 0);
-  const remaining = Math.max(0, debt.amountMinor - debt.paidMinor);
-  if (payAmount <= 0 || payAmount > remaining) {
+  if (payAmount <= 0) {
     return {
       ok: false as const,
       status: 400,
-      error: `To'lov summasi 1 dan ${remaining} gacha bo'lishi kerak`,
+      error: "To'lov summasi 0 dan katta bo'lishi kerak",
     };
   }
 
-  const newPaid = debt.paidMinor + payAmount;
-  const newStatus = newPaid >= debt.amountMinor ? "paid" : "active";
-  const nextRemaining = Math.max(0, debt.amountMinor - newPaid);
+  const txResult = await db.$transaction(async (tx) => {
+    const freshDebt = await tx.debtEntry.findFirst({
+      where: { id: params.debtId, shopId: params.shopId },
+    });
+    if (!freshDebt || freshDebt.status === "cancelled") {
+      return { ok: false as const, status: 404, error: "Qarz topilmadi" };
+    }
+    if (!isConfirmedForBalance(freshDebt.confirmationStatus)) {
+      return {
+        ok: false as const,
+        status: 400,
+        error: "Avval mijoz qarzni tasdiqlashi kerak — tasdiqlanmagan qarzga to'lov vaqtincha bloklangan",
+      };
+    }
 
-  const { payment, updatedDebt } = await db.$transaction(async (tx) => {
+    const remaining = Math.max(0, freshDebt.amountMinor - freshDebt.paidMinor);
+    if (payAmount > remaining) {
+      return {
+        ok: false as const,
+        status: 400,
+        error: `To'lov summasi 1 dan ${remaining} gacha bo'lishi kerak`,
+      };
+    }
+
+    const newPaid = freshDebt.paidMinor + payAmount;
+    const newStatus = newPaid >= freshDebt.amountMinor ? "paid" : "active";
+
+    const claimed = await tx.debtEntry.updateMany({
+      where: { id: freshDebt.id, paidMinor: freshDebt.paidMinor },
+      data: { paidMinor: newPaid, status: newStatus },
+    });
+    if (claimed.count !== 1) {
+      return {
+        ok: false as const,
+        status: 409,
+        error: "To'lov bilan bir vaqtda o'zgarish bo'ldi. Qaytadan urinib ko'ring.",
+      };
+    }
+
     const p = await tx.payment.create({
       data: {
         shopId: params.shopId,
-        debtId: debt.id,
+        debtId: freshDebt.id,
         amountMinor: payAmount,
-        currency: debt.currency,
+        currency: freshDebt.currency,
         note: params.note ? String(params.note).trim() : null,
         recordedById: params.userId,
       },
     });
-    const uDebt = await tx.debtEntry.update({
-      where: { id: debt.id },
-      data: { paidMinor: newPaid, status: newStatus },
-    });
+    const uDebt = await tx.debtEntry.findFirst({ where: { id: freshDebt.id } });
 
     const insts = await tx.installment.findMany({
-      where: { debtId: debt.id },
+      where: { debtId: freshDebt.id },
       orderBy: { sequenceNo: "asc" },
     });
     let toAllocate = payAmount;
@@ -972,11 +1062,11 @@ export async function recordDebtPayment(
     }
 
     const customerDebts = await tx.debtEntry.findMany({
-      where: { customerId: debt.customerId, shopId: params.shopId },
+      where: { customerId: freshDebt.customerId, shopId: params.shopId },
     });
     const rating = computeCustomerRating(customerDebts);
     await tx.customer.update({
-      where: { id: debt.customerId },
+      where: { id: freshDebt.customerId },
       data: { ratingScore: rating.score, ratingSummary: rating.summaryUz },
     });
 
@@ -986,13 +1076,24 @@ export async function recordDebtPayment(
         actorId: params.userId,
         action: "PAYMENT_RECORDED",
         entityType: "DebtEntry",
-        entityId: debt.id,
-        metadataJson: JSON.stringify({ payAmount, currency: debt.currency, newStatus }),
+        entityId: freshDebt.id,
+        metadataJson: JSON.stringify({ payAmount, currency: freshDebt.currency, newStatus }),
       },
     });
 
-    return { payment: p, updatedDebt: uDebt };
+    return {
+      ok: true as const,
+      payment: p,
+      updatedDebt: uDebt,
+      nextRemaining: Math.max(0, freshDebt.amountMinor - newPaid),
+    };
   });
+
+  if (!txResult.ok) {
+    return { ok: false as const, status: txResult.status, error: txResult.error };
+  }
+
+  const { payment, updatedDebt, nextRemaining } = txResult;
 
   if (debt.customer.normalizedPhone) {
     const custUser = await db.user.findUnique({
@@ -1143,7 +1244,7 @@ export async function listCustomerMyDebts(
   return { pending, disputed, active, paid, summary: { totalUzs, totalUsd } };
 }
 
-export async function sendCustomerDebtReminder(
+export async function buildCustomerDebtReminderDraft(
   params: {
     shopId: string;
     customerId: string;
@@ -1206,6 +1307,29 @@ export async function sendCustomerDebtReminder(
     }
   }
 
+  const cleanPhone = (customer.phone || "").replace(/[^\d+]/g, "");
+  const smsUri = cleanPhone
+    ? `sms:${cleanPhone}?body=${encodeURIComponent(message)}`
+    : `sms:?body=${encodeURIComponent(message)}`;
+
+  return { ok: true as const, customer, message, smsUri };
+}
+
+export async function sendCustomerDebtReminder(
+  params: {
+    shopId: string;
+    customerId: string;
+    tone?: "soft" | "normal" | "strict";
+    language?: "uz" | "ru";
+    customMessage?: string;
+  },
+  deps: ServiceDeps = {}
+) {
+  const db = await resolveDb(deps.db);
+  const draft = await buildCustomerDebtReminderDraft(params, deps);
+  if (!draft.ok) return draft;
+
+  const { customer, message, smsUri } = draft;
   let sentTelegram = false;
   let sentInApp = false;
   if (customer.normalizedPhone) {
@@ -1228,11 +1352,6 @@ export async function sendCustomerDebtReminder(
       sentInApp = true;
     }
   }
-
-  const cleanPhone = (customer.phone || "").replace(/[^\d+]/g, "");
-  const smsUri = cleanPhone
-    ? `sms:${cleanPhone}?body=${encodeURIComponent(message)}`
-    : `sms:?body=${encodeURIComponent(message)}`;
 
   return { ok: true as const, message, smsUri, sentTelegram, sentInApp };
 }
@@ -1293,10 +1412,15 @@ export async function runDailyDueReminders(deps: ServiceDeps = {}) {
     });
     if (!custUser) continue;
 
-    await db.debtEntry.update({
-      where: { id: debt.id },
+    const claimed = await db.debtEntry.updateMany({
+      where: {
+        id: debt.id,
+        status: "active",
+        OR: [{ lastReminderKey: null }, { lastReminderKey: { not: kindKey } }],
+      },
       data: { lastReminderAt: now, lastReminderKey: kindKey },
     });
+    if (claimed.count !== 1) continue;
 
     await notifyUser(
       {
