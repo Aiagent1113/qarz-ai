@@ -20,6 +20,7 @@ describe("normalizePhoneUz", () => {
 
   it("supports valid international E.164 and rejects invalid numbers", () => {
     assert.equal(normalizePhoneUz("+7 999 123 45 67"), "+79991234567");
+    assert.equal(normalizePhoneUz("+9989012345"), null);
     assert.equal(normalizePhoneUz("12345"), null);
     assert.equal(normalizePhoneUz(""), null);
     assert.equal(normalizePhoneUz("abc"), null);

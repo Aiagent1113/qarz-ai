@@ -35,6 +35,12 @@ export async function GET(req: Request) {
   ]);
 
   if (format === "csv") {
+    const safeCsvCell = (val: string | number) => {
+      const s = String(val ?? "");
+      const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${neutralized.replace(/"/g, '""')}"`;
+    };
+
     const header = [
       "Mijoz",
       "Telefon",
@@ -54,8 +60,8 @@ export async function GET(req: Request) {
       const rem = Math.max(0, e.amountMinor - e.paidMinor);
       const st = getDueStatus(e.dueDate, e.status).kind;
       const cols = [
-        `"${e.customer.name.replace(/"/g, '""')}"`,
-        `"${e.customer.phone || ""}"`,
+        safeCsvCell(e.customer.name),
+        safeCsvCell(e.customer.phone || ""),
         e.direction,
         e.currency === "USD" ? (e.amountMinor / 100).toFixed(2) : e.amountMinor,
         e.currency === "USD" ? (e.paidMinor / 100).toFixed(2) : e.paidMinor,
@@ -64,8 +70,8 @@ export async function GET(req: Request) {
         st,
         e.confirmationStatus,
         e.dueDate ? e.dueDate.toISOString().slice(0, 10) : "",
-        `"${(e.itemsNote || "").replace(/"/g, '""')}"`,
-        `"${e.createdBy.fullName.replace(/"/g, '""')}"`,
+        safeCsvCell(e.itemsNote || ""),
+        safeCsvCell(e.createdBy.fullName),
       ];
       return cols.join(",");
     });

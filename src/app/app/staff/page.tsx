@@ -64,8 +64,8 @@ export default function StaffPage() {
     <AppShell lang={lang} onLangChange={setLang}>
       <h1 className="text-2xl font-bold">Xodimlar va Nazorat</h1>
       <p className="mt-1 text-xs text-[#5C6068]">
-        Sotuvchi qarz yozadi va to&apos;lov oladi, lekin hech narsani o&apos;chira
-        olmaydi.
+        Sotuvchi qarz yozadi, to&apos;lov oladi va hisobot ko&apos;radi; qarzni
+        bekor qilish va xodimlarni boshqarish esa faqat Egasi va Boshqaruvchida.
       </p>
 
       {/* Trial Banner */}

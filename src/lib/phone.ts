@@ -9,16 +9,18 @@ export function normalizePhoneUz(raw: string | null | undefined): string | null 
   const digits = trimmed.replace(/\D/g, "");
   if (!digits) return null;
 
+  // Uzbek numbers starting with 998 must be strictly 12 digits (+998 + 9 digits)
+  if (digits.startsWith("998")) {
+    return digits.length === 12 ? `+${digits}` : null;
+  }
+
   // Uzbek 9-digit local format: 901234567 -> +998901234567
   if (!hasPlus && digits.length === 9) {
     return `+998${digits}`;
   }
-  // Uzbek 12-digit without plus: 998901234567 -> +998901234567
-  if (digits.startsWith("998") && digits.length === 12) {
-    return `+${digits}`;
-  }
+
   // International E.164 (10 to 15 digits)
-  if ((hasPlus || digits.length >= 10) && digits.length >= 10 && digits.length <= 15) {
+  if (hasPlus && digits.length >= 10 && digits.length <= 15) {
     return `+${digits}`;
   }
 
