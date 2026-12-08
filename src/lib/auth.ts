@@ -1,8 +1,9 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { prisma } from "./prisma";
 import {
   encodeSession,
   decodeSession,
+  extractBearerToken,
   canCancelDebt,
   canViewReports,
   canManageStaff,
@@ -15,6 +16,7 @@ import {
 export {
   encodeSession,
   decodeSession,
+  extractBearerToken,
   canCancelDebt,
   canViewReports,
   canManageStaff,
@@ -28,7 +30,11 @@ export const COOKIE_NAME = "qarz_ai_session";
 
 export async function getSession() {
   const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
+  let token = cookieStore.get(COOKIE_NAME)?.value;
+  if (!token) {
+    const headerStore = await headers();
+    token = extractBearerToken(headerStore.get("authorization"));
+  }
   const payload = decodeSession(token);
   if (!payload) return null;
 
@@ -65,7 +71,7 @@ export async function getSession() {
   };
 }
 
-export async function setSessionCookie(payload: Omit<SessionPayload, "exp">) {
+export async function setSessionCookie(payload: Omit<SessionPayload, "exp">): Promise<string> {
   const cookieStore = await cookies();
   const token = encodeSession(payload);
   cookieStore.set(COOKIE_NAME, token, {
@@ -75,6 +81,7 @@ export async function setSessionCookie(payload: Omit<SessionPayload, "exp">) {
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
   });
+  return token;
 }
 
 export async function clearSessionCookie() {

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { canCancelDebt, canViewReports, type Role } from "../auth-core";
+import { canCancelDebt, type Role } from "../auth-core";
 import { computeCustomerRating, formatMoney, getDueStatus } from "../format";
 import { normalizePhoneUz } from "../phone";
 import {
@@ -1022,7 +1022,7 @@ export async function recordDebtPayment(
       return {
         ok: false as const,
         status: 400,
-        error: `To'lov summasi 1 dan ${remaining} gacha bo'lishi kerak`,
+        error: `To'lov summasi ${formatMoney(remaining, freshDebt.currency)} dan oshmasligi kerak`,
       };
     }
 

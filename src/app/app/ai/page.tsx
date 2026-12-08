@@ -4,6 +4,11 @@ import { useState } from "react";
 import { Sparkles, Send } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Lang } from "@/lib/i18n";
+import { safeFetchJson } from "@/lib/http";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 interface ChatMsg {
   role: "user" | "ai";
@@ -28,15 +33,17 @@ export default function AiAdvisorPage() {
     setMessages((m) => [...m, { role: "user", text: q }]);
     setLoading(true);
     try {
-      const res = await fetch("/api/ai/advisor", {
+      const res = await safeFetchJson<{ answer?: string }>("/api/ai/advisor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: q, language: lang }),
       });
-      const data = await res.json();
       setMessages((m) => [
         ...m,
-        { role: "ai", text: data.answer || data.error || "Xatolik" },
+        {
+          role: "ai",
+          text: res.ok ? res.data.answer || "Javob topilmadi" : res.error || "Xatolik",
+        },
       ]);
     } finally {
       setLoading(false);
@@ -45,13 +52,15 @@ export default function AiAdvisorPage() {
 
   return (
     <AppShell lang={lang} onLangChange={setLang}>
-      <div className="flex items-center gap-2">
-        <Sparkles className="h-5 w-5 text-[#0F766E]" />
-        <h1 className="text-2xl font-bold">AI Maslahatchi</h1>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <Sparkles className="size-5 text-primary" />
+          <h1 className="text-2xl font-bold">AI Maslahatchi</h1>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Daftaringizdagi jonli raqamlarga asoslangan tezkor tahlil
+        </p>
       </div>
-      <p className="mt-1 text-xs text-[#5C6068]">
-        Daftaringizdagi jonli raqamlarga asoslangan tezkor tahlil
-      </p>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {[
@@ -59,40 +68,41 @@ export default function AiAdvisorPage() {
           "Jami qancha qarzim bor?",
           "Kimdan undirish qiyin?",
         ].map((chip) => (
-          <button
+          <Button
             key={chip}
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => ask(chip)}
-            className="rounded-full border border-[#D4D4CD] bg-white px-3.5 py-1.5 text-xs font-semibold hover:bg-[#EFEFE9]"
+            className="rounded-full"
           >
             {chip}
-          </button>
+          </Button>
         ))}
       </div>
 
-      <div className="mt-4 space-y-3 rounded-3xl border border-[#E5E5E0] bg-white p-4 min-h-[320px] max-h-[55vh] overflow-y-auto">
-        {messages.map((m, idx) => (
-          <div
-            key={idx}
-            className={`flex ${
-              m.role === "user" ? "justify-end" : "justify-start"
-            }`}
-          >
+      <Card className="mt-4 rounded-3xl">
+        <CardContent className="flex max-h-[55vh] min-h-[320px] flex-col gap-3 overflow-y-auto pt-4">
+          {messages.map((m, idx) => (
             <div
-              className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                m.role === "user"
-                  ? "bg-[#111214] text-white"
-                  : "bg-[#F7F7F5] text-[#111214]"
-              }`}
+              key={idx}
+              className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}
             >
-              {m.text}
+              <div
+                className={cn(
+                  "max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
+                  m.role === "user"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-foreground"
+                )}
+              >
+                {m.text}
+              </div>
             </div>
-          </div>
-        ))}
-        {loading && (
-          <p className="text-xs text-[#5C6068]">AI hisoblamoqda...</p>
-        )}
-      </div>
+          ))}
+          {loading && <p className="text-xs text-muted-foreground">AI hisoblamoqda...</p>}
+        </CardContent>
+      </Card>
 
       <form
         onSubmit={(e) => {
@@ -101,19 +111,20 @@ export default function AiAdvisorPage() {
         }}
         className="mt-3 flex gap-2"
       >
-        <input
+        <Input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Savolingizni yozing..."
-          className="flex-1 rounded-full border border-[#D4D4CD] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#111214]"
+          className="min-h-11 flex-1 rounded-full px-4"
         />
-        <button
+        <Button
           type="submit"
           disabled={loading || !question.trim()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+          aria-label="Yuborish"
+          className="min-h-11 rounded-full px-5 font-semibold"
         >
-          <Send className="h-4 w-4" />
-        </button>
+          <Send className="size-4" />
+        </Button>
       </form>
     </AppShell>
   );

@@ -1,10 +1,17 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { CheckCircle2, XCircle, Bell, Store } from "lucide-react";
+import { CheckCircle2, XCircle, Bell, Store, Clock } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { formatMoney } from "@/lib/format";
 import { Lang } from "@/lib/i18n";
+import { safeFetchJson } from "@/lib/http";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Separator } from "@/components/ui/separator";
 
 interface CustomerDebtRow {
   id: string;
@@ -47,20 +54,26 @@ export default function MyDebtsPage() {
     setLoading(true);
     try {
       const [debtsRes, notifRes] = await Promise.all([
-        fetch("/api/my-debts"),
-        fetch("/api/notifications"),
+        safeFetchJson<{
+          pending?: CustomerDebtRow[];
+          disputed?: CustomerDebtRow[];
+          active?: CustomerDebtRow[];
+          paid?: CustomerDebtRow[];
+          summary?: { totalUzs: number; totalUsd: number };
+        }>("/api/my-debts"),
+        safeFetchJson<{ notifications?: NotificationRow[] }>("/api/notifications"),
       ]);
       if (debtsRes.ok) {
-        const d = await debtsRes.json();
-        setPending(d.pending || []);
-        setDisputed(d.disputed || []);
-        setActive(d.active || []);
-        setPaid(d.paid || []);
-        setSummary(d.summary || { totalUzs: 0, totalUsd: 0 });
+        setPending(debtsRes.data.pending || []);
+        setDisputed(debtsRes.data.disputed || []);
+        setActive(debtsRes.data.active || []);
+        setPaid(debtsRes.data.paid || []);
+        setSummary(debtsRes.data.summary || { totalUzs: 0, totalUsd: 0 });
+      } else {
+        setFeedback(debtsRes.error || "Qarzlarni yuklab bo'lmadi");
       }
       if (notifRes.ok) {
-        const n = await notifRes.json();
-        setNotifications((n.notifications || []).slice(0, 5));
+        setNotifications((notifRes.data.notifications || []).slice(0, 5));
       }
     } finally {
       setLoading(false);
@@ -72,20 +85,19 @@ export default function MyDebtsPage() {
   }, [load]);
 
   async function handleConfirm(id: string) {
-    const res = await fetch(`/api/my-debts/${id}/confirm`, { method: "POST" });
+    const res = await safeFetchJson(`/api/my-debts/${id}/confirm`, { method: "POST" });
     if (res.ok) {
       setFeedback("Qarz tasdiqlandi va asosiy ro'yxatingizga qo'shildi.");
       load();
     } else {
-      const d = await res.json();
-      alert(d.error || "Xatolik");
+      setFeedback(res.error || "Xatolik");
     }
   }
 
   async function handleDispute(e: React.FormEvent) {
     e.preventDefault();
     if (!disputeTargetId) return;
-    const res = await fetch(`/api/my-debts/${disputeTargetId}/dispute`, {
+    const res = await safeFetchJson(`/api/my-debts/${disputeTargetId}/dispute`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason: disputeReason }),
@@ -96,224 +108,252 @@ export default function MyDebtsPage() {
       setFeedback("Rad etish sababi do'konga yuborildi.");
       load();
     } else {
-      const d = await res.json();
-      alert(d.error || "Xatolik");
+      setFeedback(res.error || "Xatolik");
     }
   }
 
   return (
     <AppShell lang={lang} onLangChange={setLang}>
-      <h1 className="text-2xl font-bold">Mening qarzlarim</h1>
-      <p className="mt-1 text-xs text-[#5C6068]">
-        Barcha do&apos;konlardagi qarzlar, to&apos;lovlar tarixi va eslatmalar
-      </p>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold">Mening qarzlarim</h1>
+        <p className="text-xs text-muted-foreground">
+          Barcha do&apos;konlardagi qarzlar, to&apos;lovlar tarixi va eslatmalar
+        </p>
+      </div>
 
       {feedback && (
-        <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#DCFCE7] px-4 py-2.5 text-xs font-semibold text-[#166534]">
-          <span>{feedback}</span>
-          <button type="button" onClick={() => setFeedback("")} className="underline">
-            Yopish
-          </button>
-        </div>
+        <Alert className="mt-4 border-primary/30 bg-accent/40">
+          <AlertDescription className="flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
+            <span>{feedback}</span>
+            <Button type="button" variant="ghost" size="xs" onClick={() => setFeedback("")}>
+              Yopish
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* Totals */}
       <div className="mt-5 grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-[#E5E5E0] bg-white p-4">
-          <p className="text-xs text-[#5C6068]">Jami qarzim (So&apos;m)</p>
-          <p className="mt-1 text-xl font-bold">{formatMoney(summary.totalUzs, "UZS")}</p>
-        </div>
-        <div className="rounded-2xl border border-[#E5E5E0] bg-white p-4">
-          <p className="text-xs text-[#5C6068]">Jami qarzim (Dollar)</p>
-          <p className="mt-1 text-xl font-bold">{formatMoney(summary.totalUsd, "USD")}</p>
-        </div>
+        <Card size="sm" className="rounded-2xl">
+          <CardHeader className="pb-1">
+            <CardTitle className="text-xs text-muted-foreground">Jami qarzim (So&apos;m)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xl font-bold">{formatMoney(summary.totalUzs, "UZS")}</p>
+          </CardContent>
+        </Card>
+        <Card size="sm" className="rounded-2xl">
+          <CardHeader className="pb-1">
+            <CardTitle className="text-xs text-muted-foreground">Jami qarzim (Dollar)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xl font-bold">{formatMoney(summary.totalUsd, "USD")}</p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* In-app Reminders / Notifications */}
       {notifications.length > 0 && (
-        <section className="mt-5 rounded-2xl border border-[#0F766E]/25 bg-[#0F766E]/5 p-4">
-          <p className="flex items-center gap-1.5 text-xs font-bold uppercase text-[#0F766E]">
-            <Bell className="h-3.5 w-3.5" />
-            So&apos;nggi eslatmalar va xabarlar
-          </p>
-          <div className="mt-2.5 space-y-2">
+        <Card className="mt-5 rounded-2xl border-primary/25 bg-accent/40">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-1.5 text-xs font-bold uppercase text-primary">
+              <Bell className="size-3.5" />
+              So&apos;nggi eslatmalar va xabarlar
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
             {notifications.map((n) => (
-              <div key={n.id} className="rounded-xl bg-white p-3 text-xs border border-[#E5E5E0]">
+              <div key={n.id} className="rounded-xl border border-border bg-card p-3 text-xs">
                 <p className="font-bold">{n.title}</p>
-                <p className="mt-0.5 text-[#4B4E54]">{n.body}</p>
+                <p className="mt-0.5 text-muted-foreground">{n.body}</p>
               </div>
             ))}
-          </div>
-        </section>
+          </CardContent>
+        </Card>
       )}
 
       {/* Pending Customer Confirmations */}
       {pending.length > 0 && (
-        <section className="mt-6 rounded-3xl border border-[#F59E0B]/40 bg-[#FFFBEB] p-4 sm:p-5">
-          <h2 className="text-base font-bold text-[#92400E]">
-            ⏳ Tasdiqlashingiz kutilmoqda ({pending.length} ta)
-          </h2>
-          <p className="text-xs text-[#92400E]/80">
-            Do&apos;kon yozgan qarz summasi to&apos;g&apos;ri bo&apos;lsa tasdiqlang, xato bo&apos;lsa rad eting.
-          </p>
+        <Card className="mt-6 rounded-3xl border-chart-3/40 bg-chart-3/10">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <Clock className="size-4 text-info" />
+              Tasdiqlashingiz kutilmoqda ({pending.length} ta)
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Do&apos;kon yozgan qarz summasi to&apos;g&apos;ri bo&apos;lsa tasdiqlang, xato bo&apos;lsa rad eting.
+            </p>
+          </CardHeader>
 
-          <div className="mt-3 space-y-3">
+          <CardContent className="flex flex-col gap-3">
             {pending.map((item) => (
-              <div key={item.id} className="rounded-2xl border border-[#F59E0B]/30 bg-white p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="flex items-center gap-1.5 text-sm font-bold">
-                      <Store className="h-4 w-4 text-[#0F766E]" />
-                      {item.shop.name}
-                    </p>
-                    <p className="mt-1 text-xs text-[#4B4E54]">
-                      {item.itemsNote || "Qarz yozuvi"}
-                      {item.dueDate ? ` • Muddat: ${item.dueDate.slice(0, 10)}` : ""}
-                    </p>
-                  </div>
-                  <p className="text-base font-bold">
-                    {formatMoney(item.amountMinor, item.currency)}
-                  </p>
-                </div>
-
-                {disputeTargetId === item.id ? (
-                  <form onSubmit={handleDispute} className="mt-3 space-y-2">
-                    <input
-                      type="text"
-                      required
-                      value={disputeReason}
-                      onChange={(e) => setDisputeReason(e.target.value)}
-                      placeholder="Nima xato? Masalan: summa 450 000 edi"
-                      className="w-full rounded-xl border border-[#D4D4CD] px-3 py-2 text-xs outline-none"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        type="submit"
-                        className="rounded-full bg-[#991B1B] px-4 py-1.5 text-xs font-semibold text-white"
-                      >
-                        Rad etishni yuborish
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDisputeTargetId(null)}
-                        className="rounded-full border border-[#D4D4CD] px-4 py-1.5 text-xs font-semibold"
-                      >
-                        Bekor qilish
-                      </button>
+              <Card key={item.id} size="sm" className="rounded-2xl">
+                <CardContent className="flex flex-col gap-3 pt-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                      <p className="flex items-center gap-1.5 text-sm font-bold">
+                        <Store className="size-4 text-primary" />
+                        {item.shop.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.itemsNote || "Qarz yozuvi"}
+                        {item.dueDate ? ` • Muddat: ${item.dueDate.slice(0, 10)}` : ""}
+                      </p>
                     </div>
-                  </form>
-                ) : (
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleConfirm(item.id)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0D5E58]"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Tasdiqlayman
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDisputeTargetId(item.id)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#FEE2E2] bg-[#FEE2E2]/50 px-4 py-1.5 text-xs font-semibold text-[#991B1B]"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Rad etish
-                    </button>
+                    <p className="text-base font-bold">
+                      {formatMoney(item.amountMinor, item.currency)}
+                    </p>
                   </div>
-                )}
-              </div>
+
+                  {disputeTargetId === item.id ? (
+                    <form onSubmit={handleDispute} className="flex flex-col gap-2">
+                      <Input
+                        type="text"
+                        required
+                        value={disputeReason}
+                        onChange={(e) => setDisputeReason(e.target.value)}
+                        placeholder="Nima xato? Masalan: summa 450 000 edi"
+                        className="min-h-9 text-xs"
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="submit"
+                          size="xs"
+                          variant="destructive"
+                          className="rounded-full px-4"
+                        >
+                          Rad etishni yuborish
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          className="rounded-full px-4"
+                          onClick={() => setDisputeTargetId(null)}
+                        >
+                          Bekor qilish
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="xs"
+                        className="rounded-full px-4"
+                        onClick={() => handleConfirm(item.id)}
+                      >
+                        <CheckCircle2 data-icon="inline-start" />
+                        Tasdiqlayman
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="destructive"
+                        className="rounded-full px-4"
+                        onClick={() => setDisputeTargetId(item.id)}
+                      >
+                        <XCircle data-icon="inline-start" />
+                        Rad etish
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             ))}
-          </div>
-        </section>
+          </CardContent>
+        </Card>
       )}
 
       {/* Disputed */}
       {disputed.length > 0 && (
-        <section className="mt-5 space-y-2">
-          <h2 className="text-sm font-bold text-[#991B1B]">Rad etilganlar (tahrir kutilmoqda)</h2>
+        <section className="mt-5 flex flex-col gap-2">
+          <h2 className="text-sm font-bold text-destructive">Rad etilganlar (tahrir kutilmoqda)</h2>
           {disputed.map((d) => (
-            <div key={d.id} className="rounded-2xl border border-[#FEE2E2] bg-white p-4 text-xs">
-              <div className="flex justify-between font-bold">
-                <span>{d.shop.name}</span>
-                <span>{formatMoney(d.amountMinor, d.currency)}</span>
-              </div>
-              <p className="mt-1 text-[#991B1B]">Sabab: {d.disputeReason}</p>
-            </div>
+            <Card key={d.id} size="sm" className="rounded-2xl border-destructive/30">
+              <CardContent className="flex flex-col gap-1 pt-1 text-xs">
+                <div className="flex justify-between font-bold">
+                  <span>{d.shop.name}</span>
+                  <span>{formatMoney(d.amountMinor, d.currency)}</span>
+                </div>
+                <p className="text-destructive">Sabab: {d.disputeReason}</p>
+              </CardContent>
+            </Card>
           ))}
         </section>
       )}
 
       {/* Confirmed Active Debts */}
-      <section className="mt-6">
+      <section className="mt-6 flex flex-col gap-3">
         <h2 className="text-base font-bold">Tasdiqlangan qarzlar</h2>
-        <div className="mt-3 space-y-3">
-          {loading ? (
-            <div className="rounded-2xl border border-[#E5E5E0] bg-white p-8 text-center text-sm text-[#5C6068]">
-              Yuklanmoqda...
-            </div>
-          ) : active.length === 0 ? (
-            <div className="rounded-2xl border border-[#E5E5E0] bg-white p-8 text-center text-sm text-[#5C6068]">
-              Sizda hozircha tasdiqlangan faol qarz yo&apos;q.
-            </div>
-          ) : (
-            active.map((d) => (
-              <div key={d.id} className="rounded-2xl border border-[#E5E5E0] bg-white p-4">
+        {loading ? (
+          <Card className="rounded-2xl p-8 text-center text-sm text-muted-foreground">
+            Yuklanmoqda...
+          </Card>
+        ) : active.length === 0 ? (
+          <Card className="rounded-2xl p-8 text-center text-sm text-muted-foreground">
+            Sizda hozircha tasdiqlangan faol qarz yo&apos;q.
+          </Card>
+        ) : (
+          active.map((d) => (
+            <Card key={d.id} size="sm" className="rounded-2xl">
+              <CardContent className="flex flex-col gap-2.5 pt-1">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-bold">{d.shop.name}</p>
-                    <p className="mt-0.5 text-xs text-[#4B4E54]">
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       {d.itemsNote || "Nasiya"}
                       {d.dueDate ? ` • Muddat: ${d.dueDate.slice(0, 10)}` : ""}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-base font-bold text-[#111214]">
+                    <p className="text-base font-bold">
                       {formatMoney(d.remainingMinor, d.currency)}
                     </p>
                     {d.paidMinor > 0 && (
-                      <p className="text-[11px] text-[#0F766E]">
+                      <p className="text-[11px] text-primary">
                         To&apos;langan: {formatMoney(d.paidMinor, d.currency)}
                       </p>
                     )}
                   </div>
                 </div>
                 {d.payments && d.payments.length > 0 && (
-                  <div className="mt-2.5 space-y-1 border-t border-[#EFEFE9] pt-2 text-[11px] text-[#4B4E54]">
-                    {d.payments.map((p) => (
-                      <div key={p.id} className="flex justify-between">
-                        <span>To&apos;lov • {p.createdAt.slice(0, 10)}</span>
-                        <span className="font-semibold text-[#166534]">
-                          +{formatMoney(p.amountMinor, p.currency)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  <>
+                    <Separator />
+                    <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+                      {d.payments.map((p) => (
+                        <div key={p.id} className="flex justify-between">
+                          <span>To&apos;lov • {p.createdAt.slice(0, 10)}</span>
+                          <span className="font-semibold text-primary">
+                            +{formatMoney(p.amountMinor, p.currency)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
-              </div>
-            ))
-          )}
-        </div>
+              </CardContent>
+            </Card>
+          ))
+        )}
       </section>
 
       {paid.length > 0 && (
-        <section className="mt-6">
-          <h2 className="text-sm font-bold text-[#5C6068]">Yopilgan qarzlar ({paid.length})</h2>
-          <div className="mt-2 space-y-2">
-            {paid.map((d) => (
-              <div
-                key={d.id}
-                className="flex items-center justify-between rounded-2xl border border-[#E5E5E0] bg-white px-4 py-3 text-xs"
-              >
+        <section className="mt-6 flex flex-col gap-2">
+          <h2 className="text-sm font-bold text-muted-foreground">Yopilgan qarzlar ({paid.length})</h2>
+          {paid.map((d) => (
+            <Card key={d.id} size="sm" className="rounded-2xl">
+              <CardContent className="flex items-center justify-between pt-1 text-xs">
                 <span>
                   <b>{d.shop.name}</b> • {d.itemsNote || "Qarz"}
                 </span>
-                <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-semibold text-[#166534]">
-                  {formatMoney(d.amountMinor, d.currency)} ✓
-                </span>
-              </div>
-            ))}
-          </div>
+                <Badge variant="outline" className="gap-1 border-success/40 text-success">
+                  <CheckCircle2 className="size-3" />
+                  {formatMoney(d.amountMinor, d.currency)}
+                </Badge>
+              </CardContent>
+            </Card>
+          ))}
         </section>
       )}
     </AppShell>

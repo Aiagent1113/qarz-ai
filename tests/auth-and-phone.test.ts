@@ -4,6 +4,7 @@ import { normalizePhoneUz, maskPhone } from "../src/lib/phone";
 import {
   encodeSession,
   decodeSession,
+  extractBearerToken,
   canCancelDebt,
   canViewReports,
   canManageStaff,
@@ -67,5 +68,21 @@ describe("auth-core session and RBAC", () => {
     assert.equal(canManageStaff("seller"), false);
     assert.equal(canResetDemo("seller"), false);
     assert.equal(canResetDemo("owner"), true);
+  });
+
+  it("extracts and decodes Bearer tokens for native mobile clients", () => {
+    const token = encodeSession({
+      userId: "mob_1",
+      shopId: "shop_1",
+      role: "owner",
+    });
+    assert.equal(extractBearerToken(`Bearer ${token}`), token);
+    assert.equal(extractBearerToken(`bearer  ${token} `), token);
+    assert.equal(extractBearerToken("Basic abc123"), undefined);
+    assert.equal(extractBearerToken(null), undefined);
+
+    const decoded = decodeSession(extractBearerToken(`Bearer ${token}`));
+    assert.ok(decoded);
+    assert.equal(decoded.userId, "mob_1");
   });
 });

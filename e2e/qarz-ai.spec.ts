@@ -12,7 +12,7 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     await expect(page.getByRole("heading", { name: /Qarz daftari/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /30 kun bepul boshlash/i })).toBeVisible();
     await expect(page.getByText(/Telegram Bot \+ Mobil Ilova/i)).toBeVisible();
-    await expect(page.getByText(/1, 3, 6, 12 oylik rassrochka/i)).toBeVisible();
+    await expect(page.getByText("1, 3, 6, 12 oylik bo‘lib to‘lash", { exact: true })).toBeVisible();
 
     const a11y = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa"])
@@ -21,6 +21,20 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
       (v) => v.impact === "critical" || v.impact === "serious"
     );
     expect(seriousOrCritical).toEqual([]);
+
+    // Verify Dark Mode toggle works and passes critical/serious a11y checks
+    await page.getByRole("button", { name: /Mavzuni tanlash/i }).click();
+    await page.getByRole("menuitem", { name: /Qora \(Dark\)/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    const darkA11y = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const darkSerious = darkA11y.violations.filter(
+      (v) => v.impact === "critical" || v.impact === "serious"
+    );
+    expect(darkSerious).toEqual([]);
+    await expect(page.getByRole("heading", { name: /Ko‘p beriladigan savollar/i })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -41,6 +55,10 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     ).toBeVisible();
     const otpInput = page.getByPlaceholder("•••••");
     await expect(otpInput).toHaveAttribute("maxlength", "5");
+
+    // Inline Zod validation feedback works when submitting empty/invalid code
+    await page.getByRole("button", { name: /Tasdiqlash va kirish/i }).click();
+    await expect(page.getByText(/5 xonali raqamli kodni kiriting/i)).toBeVisible();
 
     // Deprecated demo endpoints must return 410 Gone
     const oldReqStatus = await page.evaluate(async () => {
@@ -107,16 +125,43 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     expect(scanApiStatus).toBe(404);
   });
 
+  test("Unauthenticated /app routes redirect to /login", async ({ page }) => {
+    for (const route of ["/app", "/app/ai", "/app/settings"]) {
+      await page.goto(route);
+      await expect(page).toHaveURL(/\/login/);
+    }
+  });
+
   test("Mobile viewport (390x844) renders landing & login without horizontal overflow", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const route of ["/", "/login"]) {
+    for (const route of ["/", "/login", "/download"]) {
       await page.goto(route);
       const hasOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth
       );
       expect(hasOverflow).toBe(false);
     }
+  });
+
+  test("Download page exposes 1-click Android APK & iOS release links and passes a11y", async ({
+    page,
+  }) => {
+    await page.goto("/download");
+    await expect(page.getByRole("link", { name: /Android APK yuklab olish/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /iOS \(\.ipa\) yuklab olish/i })).toBeVisible();
+
+    const a11y = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const serious = a11y.violations.filter(
+      (v) => v.impact === "critical" || v.impact === "serious"
+    );
+    expect(serious).toEqual([]);
+
+    const androidRes = await page.request.get("/api/download/android");
+    expect(androidRes.status()).toBe(200);
+    expect(androidRes.headers()["content-type"]).toContain("application/vnd.android.package-archive");
   });
 });

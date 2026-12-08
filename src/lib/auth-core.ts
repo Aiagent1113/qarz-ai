@@ -65,6 +65,13 @@ export function decodeSession(token: string | undefined): SessionPayload | null 
   }
 }
 
+export function extractBearerToken(authHeader: string | null | undefined): string | undefined {
+  if (!authHeader) return undefined;
+  const match = authHeader.trim().match(/^Bearer\s+(.+)$/i);
+  const token = match?.[1]?.trim();
+  return token || undefined;
+}
+
 export function canCancelDebt(role: Role | "customer"): boolean {
   return role === "owner" || role === "manager";
 }

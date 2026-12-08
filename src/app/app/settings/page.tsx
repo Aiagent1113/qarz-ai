@@ -2,13 +2,40 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { User, Store, Trash2, Check, Send, Plus } from "lucide-react";
+import { useTheme } from "next-themes";
+import {
+  User,
+  Store,
+  Trash2,
+  Check,
+  Send,
+  Plus,
+  Palette,
+  Sun,
+  Moon,
+  Monitor,
+  AlertCircle,
+} from "lucide-react";
 import { AppShell, type MeSession } from "@/components/AppShell";
 import { Lang } from "@/lib/i18n";
+import { safeFetchJson } from "@/lib/http";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Separator } from "@/components/ui/separator";
 
 export default function SettingsPage() {
   const router = useRouter();
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const [lang, setLang] = useState<Lang>("uz");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [me, setMe] = useState<MeSession | null>(null);
   const [fullName, setFullName] = useState("");
   const [shopName, setShopName] = useState("");
@@ -18,12 +45,16 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/auth/me");
-    if (res.status === 401) {
-      router.push("/login");
+    const res = await safeFetchJson<MeSession>("/api/auth/me");
+    if (!res.ok) {
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      setErr(res.error);
       return;
     }
-    const data: MeSession = await res.json();
+    const data = res.data;
     setMe(data);
     setFullName(data.user.fullName || "");
     setShopName(data.shop?.name || "");
@@ -42,13 +73,12 @@ export default function SettingsPage() {
     setMsg("");
     setErr("");
     try {
-      const res = await fetch("/api/profile", {
+      const res = await safeFetchJson("/api/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fullName, language: lang }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Xatolik");
+      if (!res.ok) throw new Error(res.error || "Xatolik");
       setMsg("Profil ma'lumotlari saqlandi.");
       load();
     } catch (error) {
@@ -64,13 +94,12 @@ export default function SettingsPage() {
     setMsg("");
     setErr("");
     try {
-      const res = await fetch("/api/shop", {
+      const res = await safeFetchJson("/api/shop", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: shopName }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Xatolik");
+      if (!res.ok) throw new Error(res.error || "Xatolik");
       setMsg("Do'kon nomi yangilandi.");
       load();
     } catch (error) {
@@ -86,13 +115,12 @@ export default function SettingsPage() {
     setMsg("");
     setErr("");
     try {
-      const res = await fetch("/api/shop", {
+      const res = await safeFetchJson("/api/shop", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newShopName }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Xatolik");
+      if (!res.ok) throw new Error(res.error || "Xatolik");
       setNewShopName("");
       setMsg("Yangi do'koningiz ochildi!");
       load();
@@ -105,7 +133,7 @@ export default function SettingsPage() {
   }
 
   async function handleSwitchShop(shopId: string) {
-    const res = await fetch("/api/shop/switch", {
+    const res = await safeFetchJson("/api/shop/switch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ shopId }),
@@ -114,6 +142,8 @@ export default function SettingsPage() {
       setMsg("Faol do'kon almashtirildi.");
       load();
       router.refresh();
+    } else {
+      setErr(res.error);
     }
   }
 
@@ -125,221 +155,264 @@ export default function SettingsPage() {
     ) {
       return;
     }
-    const res = await fetch("/api/shop/reset-demo", { method: "POST" });
-    const data = await res.json();
+    const res = await safeFetchJson("/api/shop/reset-demo", { method: "POST" });
     if (res.ok) {
       setMsg("Barcha demo/sinov yozuvlari tozalandi.");
       load();
     } else {
-      setErr(data.error || "Xatolik");
+      setErr(res.error || "Xatolik");
     }
   }
 
   async function handleToggleTelegram() {
     if (!me) return;
-    const res = await fetch("/api/profile/telegram-toggle", {
+    setErr("");
+    const res = await safeFetchJson("/api/profile/telegram-toggle", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: !me.user.telegramNotificationsEnabled }),
     });
     if (res.ok) {
       load();
+    } else {
+      setErr(res.error || "Telegram sozlamasini saqlab bo'lmadi");
     }
   }
 
   return (
     <AppShell sessionData={me} lang={lang} onLangChange={setLang}>
-      <h1 className="text-2xl font-bold">Shaxsiy kabinet va Sozlamalar</h1>
-      <p className="mt-1 text-xs text-[#5C6068]">
-        Ism, do&apos;kon nomi, Telegram bildirishnomalari va demo ma&apos;lumotlarni boshqarish
-      </p>
-
-      {msg && (
-        <div className="mt-4 rounded-2xl bg-[#DCFCE7] px-4 py-2.5 text-xs font-semibold text-[#166534]">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="mt-4 rounded-2xl bg-[#FEE2E2] px-4 py-2.5 text-xs font-semibold text-[#991B1B]">
-          {err}
-        </div>
-      )}
-
-      {/* Personal Profile */}
-      <form
-        onSubmit={saveProfile}
-        className="mt-5 rounded-3xl border border-[#E5E5E0] bg-white p-5 space-y-4"
-      >
-        <div className="flex items-center gap-2">
-          <User className="h-4 w-4 text-[#0F766E]" />
-          <h2 className="text-base font-bold">Profil ma&apos;lumotlari</h2>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#5C6068]">
-              Ism-familiya
-            </label>
-            <input
-              type="text"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="w-full rounded-xl border border-[#D4D4CD] px-3.5 py-2.5 text-sm outline-none focus:border-[#111214]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#5C6068]">
-              Telefon (tasdiqlangan)
-            </label>
-            <input
-              type="text"
-              disabled
-              value={me?.user.phone || ""}
-              className="w-full rounded-xl border border-[#E5E5E0] bg-[#F7F7F5] px-3.5 py-2.5 text-sm text-[#5C6068]"
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-semibold text-white"
-        >
-          <Check className="h-3.5 w-3.5" />
-          Profilni saqlash
-        </button>
-      </form>
-
-      {/* Telegram Notification Toggle */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#E5E5E0] bg-white p-5">
-        <div className="flex items-center gap-2.5">
-          <Send className="h-4 w-4 text-[#0F766E]" />
-          <div>
-            <p className="text-sm font-bold">Telegram bot bildirishnomalari</p>
-            <p className="text-xs text-[#5C6068]">
-              {me?.user.telegramConnected
-                ? "Telegram bot ulangan"
-                : "Bot bilan ulash uchun Telegram botdan /start bosing"}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={handleToggleTelegram}
-          className={`rounded-full px-4 py-2 text-xs font-semibold ${
-            me?.user.telegramNotificationsEnabled
-              ? "bg-[#0F766E] text-white"
-              : "border border-[#D4D4CD] bg-[#F7F7F5] text-[#4B4E54]"
-          }`}
-        >
-          {me?.user.telegramNotificationsEnabled ? "Yoqilgan" : "O'chirilgan"}
-        </button>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold">Shaxsiy kabinet va Sozlamalar</h1>
+        <p className="text-xs text-muted-foreground">
+          Ism, do&apos;kon nomi, Telegram bildirishnomalari, tema va demo ma&apos;lumotlarni boshqarish
+        </p>
       </div>
 
-      {/* Active Shop Settings (Owner) */}
-      {me?.shop && (
-        <div className="mt-5 rounded-3xl border border-[#E5E5E0] bg-white p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Store className="h-4 w-4 text-[#0F766E]" />
-            <h2 className="text-base font-bold">Do&apos;kon sozlamalari</h2>
-          </div>
+      {msg && (
+        <Alert className="mt-4 border-primary/30 bg-accent/40">
+          <AlertDescription className="text-xs font-semibold text-foreground">
+            {msg}
+          </AlertDescription>
+        </Alert>
+      )}
+      {err && (
+        <Alert variant="destructive" className="mt-4">
+          <AlertCircle className="size-4" />
+          <AlertDescription className="text-xs font-semibold">{err}</AlertDescription>
+        </Alert>
+      )}
 
-          {me.shops.length > 1 && (
-            <div className="flex flex-wrap gap-2">
-              {me.shops.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => handleSwitchShop(s.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                    s.id === me.shop?.id
-                      ? "bg-[#111214] text-white"
-                      : "border border-[#D4D4CD] bg-[#F7F7F5]"
-                  }`}
-                >
-                  {s.name}
-                </button>
-              ))}
-            </div>
-          )}
+      {/* Theme Mode (Oq / Qora Dark Mode) */}
+      <Card className="mt-5 rounded-3xl">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base font-bold">
+            <Palette className="size-4 text-primary" />
+            Ko&apos;rinish mavzusi (Oq / Qora fon)
+          </CardTitle>
+          <CardDescription>
+            Ilova va veb-sayt yorug‘ (oq) yoki qora (Dark Mode) fonda ishlashini tanlang.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {[
+            { id: "light", label: "Yorug‘ (Oq)", icon: Sun },
+            { id: "dark", label: "Qora (Dark)", icon: Moon },
+            { id: "system", label: "Tizim bo‘yicha", icon: Monitor },
+          ].map((opt) => (
+            <Button
+              key={opt.id}
+              type="button"
+              variant={mounted && theme === opt.id ? "default" : "outline"}
+              onClick={() => setTheme(opt.id)}
+              className="min-h-10 rounded-full"
+            >
+              <opt.icon data-icon="inline-start" />
+              {opt.label}
+            </Button>
+          ))}
+        </CardContent>
+      </Card>
 
-          {me.role === "owner" ? (
-            <>
-              <form onSubmit={saveShopName} className="flex flex-wrap gap-2.5">
-                <input
-                  type="text"
-                  required
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  placeholder="Do'koningiz nomi"
-                  className="flex-1 min-w-[200px] rounded-xl border border-[#D4D4CD] px-3.5 py-2.5 text-sm outline-none focus:border-[#111214]"
-                />
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-full bg-[#111214] px-5 py-2.5 text-xs font-semibold text-white"
-                >
-                  Do&apos;kon nomini saqlash
-                </button>
-              </form>
-
-              <div className="border-t border-[#EFEFE9] pt-4">
-                <p className="text-xs font-bold text-[#991B1B]">
-                  Demo / Sinov ma&apos;lumotlarini tozalash
-                </p>
-                <p className="mt-0.5 text-xs text-[#5C6068]">
-                  Agar do&apos;koningizda eski test yozuvlari bo&apos;lsa, hammasini o&apos;chirib
-                  o&apos;zingizning real daftaringizni toza holda boshlang.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleResetDemo}
-                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#FEE2E2] bg-[#FEE2E2]/50 px-4 py-2 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Demo ma&apos;lumotlarni o&apos;chirish
-                </button>
+      {/* Personal Profile */}
+      <Card className="mt-5 rounded-3xl">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base font-bold">
+            <User className="size-4 text-primary" />
+            Profil ma&apos;lumotlari
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={saveProfile} className="flex flex-col gap-4">
+            <FieldGroup>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="settings-full-name">Ism-familiya</FieldLabel>
+                  <Input
+                    id="settings-full-name"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="min-h-10"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="settings-phone">Telefon (tasdiqlangan)</FieldLabel>
+                  <Input
+                    id="settings-phone"
+                    type="text"
+                    disabled
+                    value={me?.user.phone || ""}
+                    className="min-h-10"
+                  />
+                </Field>
               </div>
-            </>
-          ) : (
-            <p className="text-xs text-[#5C6068]">
-              Faol do&apos;kon: <b>{me.shop.name}</b> (Nomini faqat egasi o&apos;zgartira oladi).
-            </p>
-          )}
-        </div>
+              <div>
+                <Button type="submit" disabled={saving} className="min-h-10 rounded-full px-5 text-xs font-semibold">
+                  <Check data-icon="inline-start" />
+                  Profilni saqlash
+                </Button>
+              </div>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Telegram Notification Toggle */}
+      <Card className="mt-5 rounded-3xl">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4">
+          <div className="flex items-center gap-2.5">
+            <Send className="size-4 text-primary" />
+            <div className="flex flex-col gap-0.5">
+              <p className="text-sm font-bold">Telegram bot bildirishnomalari</p>
+              <p className="text-xs text-muted-foreground">
+                {me?.user.telegramConnected
+                  ? "Telegram bot ulangan"
+                  : "Bot bilan ulash uchun Telegram botdan /start bosing"}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-muted-foreground">
+              {me?.user.telegramNotificationsEnabled ? "Yoqilgan" : "O'chirilgan"}
+            </span>
+            <Switch
+              checked={Boolean(me?.user.telegramNotificationsEnabled)}
+              onCheckedChange={handleToggleTelegram}
+              aria-label="Telegram bot bildirishnomalarini yoqish/o'chirish"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Active Shop Settings */}
+      {me?.shop && (
+        <Card className="mt-5 rounded-3xl">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <Store className="size-4 text-primary" />
+              Do&apos;kon sozlamalari
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {me.shops.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {me.shops.map((s) => (
+                  <Button
+                    key={s.id}
+                    type="button"
+                    size="sm"
+                    variant={s.id === me.shop?.id ? "default" : "outline"}
+                    onClick={() => handleSwitchShop(s.id)}
+                    className="rounded-full"
+                  >
+                    {s.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            {me.role === "owner" ? (
+              <>
+                <form onSubmit={saveShopName} className="flex flex-wrap gap-2.5">
+                  <Input
+                    type="text"
+                    required
+                    value={shopName}
+                    onChange={(e) => setShopName(e.target.value)}
+                    placeholder="Do'koningiz nomi"
+                    className="min-h-10 min-w-[200px] flex-1"
+                  />
+                  <Button
+                    type="submit"
+                    disabled={saving}
+                    className="min-h-10 rounded-full px-5 text-xs font-semibold"
+                  >
+                    Do&apos;kon nomini saqlash
+                  </Button>
+                </form>
+
+                <Separator />
+
+                <div className="flex flex-col items-start gap-2">
+                  <p className="text-xs font-bold text-destructive">
+                    Demo / Sinov ma&apos;lumotlarini tozalash
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Agar do&apos;koningizda eski test yozuvlari bo&apos;lsa, hammasini o&apos;chirib
+                    o&apos;zingizning real daftaringizni toza holda boshlang.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={handleResetDemo}
+                    className="min-h-10 rounded-full px-4 text-xs font-semibold"
+                  >
+                    <Trash2 data-icon="inline-start" />
+                    Demo ma&apos;lumotlarni o&apos;chirish
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Faol do&apos;kon: <b className="text-foreground">{me.shop.name}</b> (Nomini faqat egasi o&apos;zgartira oladi).
+              </p>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {/* Open New Shop */}
-      <form
-        onSubmit={handleCreateShop}
-        className="mt-5 rounded-3xl border border-[#E5E5E0] bg-white p-5 space-y-3"
-      >
-        <h2 className="text-base font-bold">
-          {me?.shop ? "Yana yangi do'kon ochish" : "O'z do'koningizni oching"}
-        </h2>
-        <p className="text-xs text-[#5C6068]">
-          Do&apos;kon ochsangiz mijozlarga qarz yozish, sotuvchilar qo&apos;shish va hisobot olish imkoniyati ochiladi.
-        </p>
-        <div className="flex flex-wrap gap-2.5">
-          <input
-            type="text"
-            required
-            value={newShopName}
-            onChange={(e) => setNewShopName(e.target.value)}
-            placeholder="Masalan: Baraka Savdo"
-            className="flex-1 min-w-[200px] rounded-xl border border-[#D4D4CD] px-3.5 py-2.5 text-sm outline-none focus:border-[#111214]"
-          />
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-5 py-2.5 text-xs font-semibold text-white"
-          >
-            <Plus className="h-4 w-4" />
-            Do&apos;kon ochish
-          </button>
-        </div>
-      </form>
+      <Card className="mt-5 rounded-3xl">
+        <CardHeader>
+          <CardTitle className="text-base font-bold">
+            {me?.shop ? "Yana yangi do'kon ochish" : "O'z do'koningizni oching"}
+          </CardTitle>
+          <CardDescription>
+            Do&apos;kon ochsangiz mijozlarga qarz yozish, sotuvchilar qo&apos;shish va hisobot olish imkoniyati ochiladi.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleCreateShop} className="flex flex-wrap gap-2.5">
+            <Input
+              type="text"
+              required
+              value={newShopName}
+              onChange={(e) => setNewShopName(e.target.value)}
+              placeholder="Masalan: Baraka Savdo"
+              className="min-h-10 min-w-[200px] flex-1"
+            />
+            <Button
+              type="submit"
+              disabled={saving}
+              className="min-h-10 rounded-full px-5 text-xs font-semibold"
+            >
+              <Plus data-icon="inline-start" />
+              Do&apos;kon ochish
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </AppShell>
   );
 }
