@@ -33,10 +33,13 @@ loadEnvFile(path.join(process.cwd(), ".env"));
 loadEnvFile(path.join(process.cwd(), ".env.local"));
 
 async function main() {
+  const isPreview = process.argv.includes("--preview");
   const rawBaseUrl =
     getArg("url") ||
     process.env.WEBHOOK_BASE_URL ||
-    "https://qarz-ai-git-1telegram-bot-aiagent20020101-5373.vercel.app";
+    (isPreview
+      ? "https://qarz-ai-git-1telegram-bot-aiagent20020101-5373.vercel.app"
+      : "https://qarz-ai.vercel.app");
   const baseUrl = rawBaseUrl.replace(/\/+$/, "");
   const webhookUrl = baseUrl.endsWith("/api/telegram/webhook")
     ? baseUrl
@@ -67,43 +70,50 @@ async function main() {
     process.exit(1);
   }
 
-  console.log("\n1) Bot token tekshirilmoqda (Telegram getMe)...");
+  console.log("\n1) Bot ma'lumoti (Telegram getMe):");
   const meRes = await fetch(`https://api.telegram.org/bot${token}/getMe`);
   const meData = await meRes.json();
-  const localBotUsername = meData?.ok ? meData.result?.username || null : null;
-  if (!meData?.ok) {
-    console.error("XATO: Kiritilgan TELEGRAM_BOT_TOKEN ni Telegram qabul qilmadi:", JSON.stringify(meData));
+  if (!meData?.ok || !meData.result) {
+    console.error("XATO: Telegram tokenni qabul qilmadi:", JSON.stringify(meData));
     process.exit(1);
   }
-  console.log(`Lokal token boti: @${localBotUsername}`);
-
-  console.log(`\n2) Webhook ulanmoqda -> ${webhookUrl}`);
-  const setRes = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      url: webhookUrl,
-      secret_token: secret,
-    }),
+  const localBotUsername = meData.result.username || "";
+  console.log({
+    id: meData.result.id,
+    first_name: meData.result.first_name,
+    username: `@${localBotUsername}`,
+    link: `https://t.me/${localBotUsername}`,
   });
-  const setData = await setRes.json();
-  console.log("setWebhook natijasi:", JSON.stringify(setData));
 
-  const infoRes = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
-  const infoData = await infoRes.json();
-  if (infoData.ok && infoData.result) {
-    const r = infoData.result;
-    console.log("getWebhookInfo:", {
-      url: r.url,
-      pending_update_count: r.pending_update_count,
-      last_error_date: r.last_error_date || null,
-      last_error_message: r.last_error_message || null,
+  console.log("\n2) Oldingi getWebhookInfo (to'liq):");
+  const prevInfoRes = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
+  const prevInfo = await prevInfoRes.json();
+  console.log(JSON.stringify(prevInfo?.result ?? prevInfo, null, 2));
+
+  if (process.argv.includes("--reset") || prevInfo?.result?.url !== webhookUrl) {
+    console.log(`\n3) Webhook qayta o'rnatilmoqda -> ${webhookUrl}`);
+    await fetch(`https://api.telegram.org/bot${token}/deleteWebhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ drop_pending_updates: false }),
     });
-  } else {
-    console.log("getWebhookInfo xatosi:", JSON.stringify(infoData));
+    const setRes = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: webhookUrl,
+        secret_token: secret,
+        allowed_updates: ["message", "callback_query"],
+      }),
+    });
+    console.log("setWebhook:", JSON.stringify(await setRes.json()));
+
+    const afterInfoRes = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
+    const afterInfo = await afterInfoRes.json();
+    console.log("Yangi getWebhookInfo:", JSON.stringify(afterInfo?.result ?? afterInfo, null, 2));
   }
 
-  console.log("\n3) Vercel server ichki tekshiruvi (baza + env + bot token)...");
+  console.log("\n4) Vercel server ichki tekshiruvi:");
   const diagRes = await fetch(webhookUrl, {
     method: "POST",
     headers: {
@@ -113,63 +123,8 @@ async function main() {
     body: JSON.stringify({ diagnostic: true }),
   });
   console.log("Vercel HTTP status:", diagRes.status);
-  if (diagRes.status === 401) {
-    console.log(
-      "DIQQAT: 401 Unauthorized — Vercel Deployment Protection (Vercel Authentication) to'sib qo'ymoqda!"
-    );
-    return;
-  }
-  if (diagRes.status === 403) {
-    console.log(
-      "DIQQAT: 403 Forbidden — Vercel dagi TELEGRAM_WEBHOOK_SECRET qiymati mos emas."
-    );
-    return;
-  }
-
   const diagBody = await diagRes.json().catch(() => null);
   console.log("Diagnostika:", JSON.stringify(diagBody, null, 2));
-
-  const d = diagBody?.diagnostic;
-  if (!d) return;
-
-  if (!d.dbOk) {
-    console.log(`XATO (Baza): ${d.dbError}`);
-  }
-  if (!d.hasBotToken) {
-    console.log("XATO: Vercel da TELEGRAM_BOT_TOKEN o'rnatilmagan (yoki bu Preview branchga tegishli emas)!");
-  } else if (!d.botTokenValid) {
-    console.log(`XATO: Vercel dagi TELEGRAM_BOT_TOKEN noto'g'ri/rad etildi: ${d.botTokenError}`);
-  } else if (
-    localBotUsername &&
-    d.vercelBotUsername &&
-    localBotUsername.toLowerCase() !== d.vercelBotUsername.toLowerCase()
-  ) {
-    console.log(
-      `XATO: Botlar mos emas! Siz @${localBotUsername} ga yozyapsiz, Vercel da esa @${d.vercelBotUsername} tokeni turibdi!`
-    );
-  }
-  if (!d.hasSessionSecret || !d.sessionSecretValid) {
-    console.log("XATO: Vercel da SESSION_SECRET yo'q yoki 16 belgidan qisqa!");
-  }
-  if (
-    localBotUsername &&
-    d.configuredBotUsername &&
-    localBotUsername.toLowerCase() !== d.configuredBotUsername.toLowerCase()
-  ) {
-    console.log(
-      `ESLATMA: Vercel dagi TELEGRAM_BOT_USERNAME (@${d.configuredBotUsername}) haqiqiy bot (@${localBotUsername}) bilan bir xil emas!`
-    );
-  }
-  if (
-    d.dbOk &&
-    d.botTokenValid &&
-    d.sessionSecretValid &&
-    (!localBotUsername ||
-      !d.vercelBotUsername ||
-      localBotUsername.toLowerCase() === d.vercelBotUsername.toLowerCase())
-  ) {
-    console.log("TAYYOR: Baza, Vercel env va Telegram bot 100% mos va ishga tayyor!");
-  }
 }
 
 main().catch((err) => {
