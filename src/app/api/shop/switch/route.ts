@@ -18,11 +18,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: res.error }, { status: res.status });
   }
 
-  await setSessionCookie({
+  const sessionToken = await setSessionCookie({
     userId: session.user.id,
     shopId: res.shop.id,
     role: res.role,
   });
 
-  return NextResponse.json({ ok: true, shop: res.shop, role: res.role });
+  return NextResponse.json({ ok: true, sessionToken, shop: res.shop, role: res.role });
 }

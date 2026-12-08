@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       ? memberships.find((m) => m.shopId === result.user.activeShopId)
       : undefined) ?? memberships[0] ?? null;
 
-  await setSessionCookie({
+  const sessionToken = await setSessionCookie({
     userId: result.user.id,
     shopId: activeMembership?.shopId ?? null,
     role: (activeMembership?.role as Role | undefined) ?? "customer",
@@ -44,6 +44,7 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     ok: true,
+    sessionToken,
     user: {
       id: result.user.id,
       fullName: result.user.fullName,
