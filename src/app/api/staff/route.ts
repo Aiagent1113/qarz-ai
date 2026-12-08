@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canManageStaff, getSession } from "@/lib/auth";
+import { upsertShopStaff } from "@/lib/services/cabinet";
 
 export async function GET() {
   const session = await getSession();
-  if (!session) {
+  if (!session || !session.shop) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!canManageStaff(session.role)) {
@@ -17,7 +18,7 @@ export async function GET() {
   const [members, logs] = await Promise.all([
     prisma.shopMember.findMany({
       where: { shopId: session.shop.id },
-      include: { user: true },
+      include: { user: { select: { id: true, fullName: true, phone: true } } },
       orderBy: { createdAt: "asc" },
     }),
     prisma.auditLog.findMany({
@@ -33,60 +34,23 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const session = await getSession();
-  if (!session) {
+  if (!session || !session.shop) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!canManageStaff(session.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
 
-  const { fullName, phone, role } = await req.json();
-  const cleanPhone = String(phone || "").replace(/[^\d+]/g, "");
-  const normalizedPhone = cleanPhone.startsWith("+")
-    ? cleanPhone
-    : cleanPhone.startsWith("998")
-    ? `+${cleanPhone}`
-    : `+998${cleanPhone}`;
-
-  if (!fullName || normalizedPhone.length < 12) {
-    return NextResponse.json(
-      { error: "Ism va telefon raqami to'liq kiritilishi shart" },
-      { status: 400 }
-    );
-  }
-
-  let user = await prisma.user.findUnique({ where: { phone: normalizedPhone } });
-  if (!user) {
-    user = await prisma.user.create({
-      data: { phone: normalizedPhone, fullName: String(fullName).trim() },
-    });
-  }
-
-  const safeRole = role === "manager" ? "manager" : "seller";
-  const member = await prisma.shopMember.upsert({
-    where: {
-      shopId_userId: { shopId: session.shop.id, userId: user.id },
-    },
-    update: { role: safeRole, status: "active" },
-    create: {
-      shopId: session.shop.id,
-      userId: user.id,
-      role: safeRole,
-      status: "active",
-    },
-    include: { user: true },
+  const body = await req.json().catch(() => ({}));
+  const res = await upsertShopStaff({
+    shopId: session.shop.id,
+    actorId: session.user.id,
+    actorRole: session.role,
+    fullName: String(body.fullName || ""),
+    phone: String(body.phone || ""),
+    targetRole: body.role,
   });
 
-  await prisma.auditLog.create({
-    data: {
-      shopId: session.shop.id,
-      actorId: session.user.id,
-      action: "STAFF_ADDED",
-      entityType: "ShopMember",
-      entityId: member.id,
-      metadataJson: JSON.stringify({ fullName, phone: normalizedPhone, role: safeRole }),
-    },
-  });
+  if (!res.ok) {
+    return NextResponse.json({ error: res.error }, { status: res.status });
+  }
 
-  return NextResponse.json({ ok: true, member }, { status: 201 });
+  return NextResponse.json({ ok: true, member: res.member }, { status: 201 });
 }

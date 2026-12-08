@@ -27,11 +27,17 @@ async function main() {
 
   const shop = await prisma.shop.create({
     data: {
-      name: "Baraka Market",
+      name: "Baraka Market (Demo)",
       ownerId: owner.id,
+      isDemo: true,
       trialEndsAt: new Date(Date.now() + 24 * 86400000),
       subscriptionStatus: "trial",
     },
+  });
+
+  await prisma.user.updateMany({
+    where: { id: { in: [owner.id, seller.id] } },
+    data: { activeShopId: shop.id },
   });
 
   await prisma.shopMember.createMany({
@@ -50,6 +56,7 @@ async function main() {
         shopId: shop.id,
         name: "Rustam aka (qassob)",
         phone: "+998991221415",
+        normalizedPhone: "+998991221415",
         addressNote: "Eski Istiqlol ko'chasi",
         ratingScore: 2,
         ratingSummary: "1 ta kechikkan qarz",
@@ -60,6 +67,7 @@ async function main() {
         shopId: shop.id,
         name: "Dilshod usta",
         phone: "+998935554433",
+        normalizedPhone: "+998935554433",
         addressNote: "Yangi qurilish obyekti",
         ratingScore: 4,
         ratingSummary: "Qisman to'lov qilib kelmoqda",
@@ -70,6 +78,7 @@ async function main() {
         shopId: shop.id,
         name: "Malika opa",
         phone: "+998977771122",
+        normalizedPhone: "+998977771122",
         addressNote: "3-uy, 14-xonadon",
         ratingScore: 5,
         ratingSummary: "Doim vaqtida to'laydi",
@@ -80,6 +89,7 @@ async function main() {
         shopId: shop.id,
         name: "Jasur haydovchi",
         phone: "+998913332211",
+        normalizedPhone: "+998913332211",
         addressNote: "Avtoservis",
         ratingScore: 3,
         ratingSummary: "1 ta kechikkan qarz",
@@ -90,6 +100,7 @@ async function main() {
         shopId: shop.id,
         name: "Toshkent Ulgurji (Ta'minotchi)",
         phone: "+998712001020",
+        normalizedPhone: "+998712001020",
         addressNote: "Chorsu ombori",
         ratingScore: 5,
         ratingSummary: "Asosiy yetkazib beruvchi",
@@ -107,8 +118,10 @@ async function main() {
       currency: "UZS",
       dueDate: new Date(now - 5 * day),
       itemsNote: "Bodring, pomidor, non va guruch",
-      source: "voice",
+      source: "manual",
       status: "active",
+      confirmationStatus: "confirmed",
+      confirmedAt: new Date(now - 6 * day),
       createdById: owner.id,
     },
   });
@@ -129,13 +142,15 @@ async function main() {
       shopId: shop.id,
       customerId: customers[1].id,
       direction: "receivable",
-      amountMinor: 25000, // $250.00
-      paidMinor: 10000,  // $100.00
+      amountMinor: 25000,
+      paidMinor: 10000,
       currency: "USD",
       dueDate: new Date(now + 1 * day),
       itemsNote: "Sement va bo'yoq mahsulotlari (bo'lib to'lash)",
       source: "manual",
       status: "active",
+      confirmationStatus: "confirmed",
+      confirmedAt: new Date(now - 2 * day),
       createdById: owner.id,
     },
   });
@@ -150,8 +165,10 @@ async function main() {
       currency: "UZS",
       dueDate: new Date(now + 2 * day),
       itemsNote: "Yog', shakar va choy",
-      source: "voice",
+      source: "manual",
       status: "active",
+      confirmationStatus: "confirmed",
+      confirmedAt: new Date(now - 1 * day),
       createdById: seller.id,
     },
   });
@@ -166,8 +183,10 @@ async function main() {
       currency: "UZS",
       dueDate: new Date(now - 12 * day),
       itemsNote: "Motor moyi va filtr",
-      source: "photo",
+      source: "manual",
       status: "active",
+      confirmationStatus: "confirmed",
+      confirmedAt: new Date(now - 13 * day),
       createdById: owner.id,
     },
   });
@@ -184,6 +203,7 @@ async function main() {
       itemsNote: "Haftalik un va yog' partiyasi",
       source: "manual",
       status: "active",
+      confirmationStatus: "not_required",
       createdById: owner.id,
     },
   });

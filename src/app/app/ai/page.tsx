@@ -44,7 +44,7 @@ export default function AiAdvisorPage() {
   }
 
   return (
-    <AppShell shopName="Qarz AI" role="owner" lang={lang} onLangChange={setLang}>
+    <AppShell lang={lang} onLangChange={setLang}>
       <div className="flex items-center gap-2">
         <Sparkles className="h-5 w-5 text-[#0F766E]" />
         <h1 className="text-2xl font-bold">AI Maslahatchi</h1>

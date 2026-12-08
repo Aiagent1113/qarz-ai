@@ -9,34 +9,43 @@ datasource db {
 }
 
 model Shop {
-  id                 String       @id @default(cuid())
+  id                 String    @id @default(cuid())
   name               String
   ownerId            String
+  isDemo             Boolean   @default(false)
   trialEndsAt        DateTime
-  subscriptionStatus String       @default("trial") // trial | active | expired
+  subscriptionStatus String    @default("trial") // trial | active | expired
   subscriptionEndsAt DateTime?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  members   ShopMember[]
-  customers Customer[]
-  debts     DebtEntry[]
-  payments  Payment[]
-  auditLogs AuditLog[]
+  members       ShopMember[]
+  customers     Customer[]
+  debts         DebtEntry[]
+  payments      Payment[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
 }
 
 model User {
-  id        String   @id @default(cuid())
-  phone     String   @unique
-  fullName  String
-  language  String   @default("uz") // uz | ru
-  createdAt DateTime @default(now())
+  id                           String   @id @default(cuid())
+  phone                        String   @unique
+  fullName                     String
+  language                     String   @default("uz") // uz | ru
+  telegramUserId               String?  @unique
+  telegramChatId               String?
+  telegramUsername             String?
+  telegramNotificationsEnabled Boolean  @default(true)
+  activeShopId                 String?
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @default(now()) @updatedAt
 
   memberships    ShopMember[]
-  createdDebts   DebtEntry[]  @relation("DebtCreatedBy")
-  cancelledDebts DebtEntry[]  @relation("DebtCancelledBy")
+  createdDebts   DebtEntry[]    @relation("DebtCreatedBy")
+  cancelledDebts DebtEntry[]    @relation("DebtCancelledBy")
   payments       Payment[]
   auditLogs      AuditLog[]
+  notifications  Notification[]
 }
 
 model ShopMember {
@@ -55,50 +64,64 @@ model ShopMember {
 }
 
 model Customer {
-  id            String   @id @default(cuid())
-  shopId        String
-  name          String
-  phone         String?
-  addressNote   String?
-  ratingScore   Int      @default(5)
-  ratingSummary String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id              String   @id @default(cuid())
+  shopId          String
+  name            String
+  phone           String?
+  normalizedPhone String?
+  userId          String?
+  addressNote     String?
+  ratingScore     Int      @default(5)
+  ratingSummary   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   shop  Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
   debts DebtEntry[]
 
+  @@unique([shopId, normalizedPhone])
   @@index([shopId])
+  @@index([normalizedPhone])
 }
 
 model DebtEntry {
-  id           String    @id @default(cuid())
-  shopId       String
-  customerId   String
-  direction    String    @default("receivable") // receivable | payable
-  amountMinor  Int
-  paidMinor    Int       @default(0)
-  currency     String    @default("UZS") // UZS | USD
-  dueDate      DateTime?
-  itemsNote    String?
-  source       String    @default("manual") // voice | photo | manual
-  status       String    @default("active") // active | paid | cancelled
-  createdById  String
-  cancelledById String?
-  cancelledAt  DateTime?
-  cancelReason String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                      String    @id @default(cuid())
+  shopId                  String
+  customerId              String
+  direction               String    @default("receivable") // receivable | payable
+  amountMinor             Int
+  paidMinor               Int       @default(0)
+  currency                String    @default("UZS") // UZS | USD
+  dueDate                 DateTime?
+  itemsNote               String?
+  source                  String    @default("manual") // manual | telegram
+  status                  String    @default("active") // active | paid | cancelled
+  confirmationStatus      String    @default("not_required") // pending | confirmed | disputed | not_required
+  confirmationRequestedAt DateTime?
+  staleWarningSentAt      DateTime?
+  confirmedAt             DateTime?
+  disputeReason           String?
+  inviteToken             String?   @unique
+  lastReminderAt          DateTime?
+  lastReminderKey         String?
+  createdById             String
+  cancelledById           String?
+  cancelledAt             DateTime?
+  cancelReason            String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
-  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  createdBy    User          @relation("DebtCreatedBy", fields: [createdById], references: [id])
-  cancelledBy  User?         @relation("DebtCancelledBy", fields: [cancelledById], references: [id])
-  payments     Payment[]
-  installments Installment[]
+  shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer      Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdBy     User           @relation("DebtCreatedBy", fields: [createdById], references: [id])
+  cancelledBy   User?          @relation("DebtCancelledBy", fields: [cancelledById], references: [id])
+  payments      Payment[]
+  installments  Installment[]
+  notifications Notification[]
 
   @@index([shopId, direction, status])
   @@index([customerId])
+  @@index([confirmationStatus, confirmationRequestedAt])
 }
 
 model Payment {
@@ -147,4 +170,51 @@ model AuditLog {
   actor User @relation(fields: [actorId], references: [id])
 
   @@index([shopId, createdAt])
+}
+
+model OtpChallenge {
+  id             String    @id @default(cuid())
+  phone          String
+  codeHash       String
+  telegramUserId String
+  telegramChatId String
+  fullName       String
+  linkToken      String?
+  attempts       Int       @default(0)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([phone, expiresAt])
+  @@index([linkToken])
+}
+
+model TelegramSession {
+  chatId      String   @id
+  step        String   @default("idle")
+  payloadJson String?
+  updatedAt   DateTime @updatedAt
+}
+
+model TelegramUpdateLog {
+  updateId    Int      @id
+  processedAt DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  shopId    String?
+  debtId    String?
+  type      String // debt_pending | debt_confirmed | debt_disputed | stale_warning | payment_received | reminder
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop Shop?      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  debt DebtEntry? @relation(fields: [debtId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
 }

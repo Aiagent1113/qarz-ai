@@ -7,7 +7,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const session = await getSession();
-  if (!session) {
+  if (!session || !session.shop) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!canCancelDebt(session.role)) {

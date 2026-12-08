@@ -4,17 +4,21 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Mic,
   Plus,
   Search,
   MessageSquareText,
   Wallet,
   Star,
   Ban,
-  Camera,
+  Trash2,
+  Pencil,
+  AlertTriangle,
+  CheckCircle2,
+  Send,
+  Copy,
 } from "lucide-react";
-import { AppShell } from "@/components/AppShell";
-import { VoiceDebtModal } from "@/components/VoiceDebtModal";
+import { AppShell, type MeSession } from "@/components/AppShell";
+import { DebtModal, type EditableDebt } from "@/components/DebtModal";
 import { PaymentModal, SmsReminderModal } from "@/components/PaymentSmsModals";
 import { formatMoney } from "@/lib/format";
 import { dict, Lang } from "@/lib/i18n";
@@ -24,11 +28,16 @@ interface DebtItem {
   amountMinor: number;
   paidMinor: number;
   remainingMinor: number;
-  currency: string;
+  currency: "UZS" | "USD";
   dueDate: string | null;
   itemsNote: string | null;
   source: string;
   status: string;
+  confirmationStatus: "pending" | "confirmed" | "disputed" | "not_required";
+  disputeReason: string | null;
+  minutesWaiting?: number;
+  isStale5Min?: boolean;
+  inviteUrl?: string | null;
   dueInfo: { kind: "paid" | "cancelled" | "overdue" | "upcoming" | "active"; daysDiff: number };
   customer: {
     id: string;
@@ -36,7 +45,7 @@ interface DebtItem {
     phone: string | null;
     ratingScore: number;
   };
-  createdBy: { fullName: string };
+  createdBy: { id: string; fullName: string };
   installments?: Array<{
     id: string;
     sequenceNo: number;
@@ -50,25 +59,28 @@ interface DebtItem {
 export default function AppHomePage() {
   const router = useRouter();
   const [lang, setLang] = useState<Lang>("uz");
-  const [session, setSession] = useState<{
-    shop: { name: string };
-    role: "owner" | "manager" | "seller";
-  } | null>(null);
+  const [me, setMe] = useState<MeSession | null>(null);
   const [entries, setEntries] = useState<DebtItem[]>([]);
+  const [pendingEntries, setPendingEntries] = useState<DebtItem[]>([]);
   const [summary, setSummary] = useState({
     totalUzs: 0,
     totalUsd: 0,
     overdueCount: 0,
     upcomingCount: 0,
   });
+  const [pendingSummary, setPendingSummary] = useState({
+    count: 0,
+    disputedCount: 0,
+    totalUzs: 0,
+    totalUsd: 0,
+  });
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
+  const [actionMsg, setActionMsg] = useState("");
 
-  const [voiceModal, setVoiceModal] = useState<{
-    open: boolean;
-    mode: "voice" | "manual";
-  }>({ open: false, mode: "voice" });
+  const [debtModalOpen, setDebtModalOpen] = useState(false);
+  const [editingDebt, setEditingDebt] = useState<EditableDebt | null>(null);
   const [payDebt, setPayDebt] = useState<{
     id: string;
     customerName: string;
@@ -90,8 +102,16 @@ export default function AppHomePage() {
         router.push("/login");
         return;
       }
-      const meData = await meRes.json();
-      setSession({ shop: meData.shop, role: meData.role });
+      const meData: MeSession = await meRes.json();
+      setMe(meData);
+      if (meData.user?.language === "uz" || meData.user?.language === "ru") {
+        setLang(meData.user.language);
+      }
+
+      if (!meData.shop) {
+        router.replace("/app/my-debts");
+        return;
+      }
 
       const res = await fetch(
         `/api/debts?direction=receivable&filter=${filter}&q=${encodeURIComponent(q)}`
@@ -99,7 +119,13 @@ export default function AppHomePage() {
       if (res.ok) {
         const data = await res.json();
         setEntries(data.entries || []);
-        setSummary(data.summary || { totalUzs: 0, totalUsd: 0, overdueCount: 0, upcomingCount: 0 });
+        setPendingEntries(data.pendingEntries || []);
+        setSummary(
+          data.summary || { totalUzs: 0, totalUsd: 0, overdueCount: 0, upcomingCount: 0 }
+        );
+        setPendingSummary(
+          data.pendingSummary || { count: 0, disputedCount: 0, totalUzs: 0, totalUsd: 0 }
+        );
       }
     } finally {
       setLoading(false);
@@ -115,7 +141,7 @@ export default function AppHomePage() {
     const res = await fetch(`/api/debts/${id}/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: "Egasi tomonidan bekor qilindi" }),
+      body: JSON.stringify({ reason: "Do'kon tomonidan bekor qilindi" }),
     });
     if (res.ok) loadData();
     else {
@@ -124,52 +150,87 @@ export default function AppHomePage() {
     }
   }
 
-  const isPrivileged = session?.role === "owner" || session?.role === "manager";
+  async function handleHardDelete(id: string) {
+    if (!confirm("Sinov/xato qarzni bazadan BUTUNLAY o'chirasizmi? Bu amalni ortga qaytarib bo'lmaydi.")) {
+      return;
+    }
+    const res = await fetch(`/api/debts/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setActionMsg("Qarz butunlay o'chirildi.");
+      loadData();
+    } else {
+      const d = await res.json();
+      alert(d.error || "O'chirishda xatolik");
+    }
+  }
+
+  async function handleActivateWithoutConfirm(id: string) {
+    const res = await fetch(`/api/debts/${id}/activate-without-confirm`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      setActionMsg("Qarz asosiy ro'yxatga qo'shildi.");
+      loadData();
+    } else {
+      const d = await res.json();
+      alert(d.error || "Xatolik");
+    }
+  }
+
+  async function handleResendConfirmation(id: string) {
+    const res = await fetch(`/api/debts/${id}/resend-confirmation`, {
+      method: "POST",
+    });
+    const d = await res.json();
+    if (res.ok) {
+      setActionMsg(
+        d.sentTelegram
+          ? "Mijozning Telegram botiga qayta tasdiqlash xabari yuborildi."
+          : "Tasdiqlash taymeri yangilandi. Mijozga taklif havolasini yuboring."
+      );
+      loadData();
+    } else {
+      alert(d.error || "Xatolik");
+    }
+  }
+
+  const role = me?.role || "customer";
+  const isPrivileged = role === "owner" || role === "manager";
 
   return (
-    <AppShell
-      shopName={session?.shop.name || "Qarz AI"}
-      role={session?.role || "owner"}
-      lang={lang}
-      onLangChange={setLang}
-    >
+    <AppShell sessionData={me} lang={lang} onLangChange={setLang}>
       {/* Top Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{t.nav.ledger}</h1>
           <p className="text-xs text-[#5C6068]">
-            Muddati o&apos;tganlar avtomatik ro&apos;yxat boshida
+            Tasdiqlangan qarzlar asosiy balansda, kutilayotganlari alohida bo&apos;limda
           </p>
         </div>
 
-        <div className="hidden sm:flex items-center gap-2">
-          <Link
-            href="/app/scan"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#D4D4CD] bg-white px-4 py-2 text-xs font-semibold hover:bg-[#EFEFE9]"
-          >
-            <Camera className="h-3.5 w-3.5" />
-            {t.actions.scanPhoto}
-          </Link>
-          <button
-            type="button"
-            onClick={() => setVoiceModal({ open: true, mode: "manual" })}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#D4D4CD] bg-white px-4 py-2 text-xs font-semibold hover:bg-[#EFEFE9]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t.actions.manualAdd}
-          </button>
-          <button
-            type="button"
-            onClick={() => setVoiceModal({ open: true, mode: "voice" })}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#0D5E58]"
-          >
-            <Mic className="h-3.5 w-3.5" />
-            {t.actions.voiceAdd}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setEditingDebt(null);
+            setDebtModalOpen(true);
+          }}
+          className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#26282C]"
+        >
+          <Plus className="h-4 w-4" />
+          {t.actions.manualAdd}
+        </button>
       </div>
 
-      {/* Summary KPIs */}
+      {actionMsg && (
+        <div className="mt-4 flex items-center justify-between rounded-2xl border border-[#0F766E]/30 bg-[#0F766E]/10 px-4 py-2.5 text-xs font-semibold text-[#0F766E]">
+          <span>{actionMsg}</span>
+          <button type="button" onClick={() => setActionMsg("")} className="underline">
+            Yopish
+          </button>
+        </div>
+      )}
+
+      {/* Summary KPIs (Confirmed + Not-required only!) */}
       <div className="mt-5 grid grid-cols-3 gap-2.5 sm:gap-4">
         <div className="rounded-2xl border border-[#E5E5E0] bg-white p-3.5 sm:p-4">
           <p className="text-[11px] font-semibold uppercase text-[#5C6068]">
@@ -196,6 +257,153 @@ export default function AppHomePage() {
           </p>
         </div>
       </div>
+
+      {/* Separate Pending / Disputed Confirmation Section */}
+      {pendingEntries.length > 0 && (
+        <section className="mt-6 rounded-3xl border border-[#F59E0B]/40 bg-[#FFFBEB] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-[#92400E]">
+                ⏳ Tasdiqlanishi kutilmoqda ({pendingSummary.count} ta)
+              </h2>
+              <p className="text-xs text-[#92400E]/80">
+                Bu qarzlar mijoz tasdiqlamaguncha asosiy balansga qo&apos;shilmaydi va to&apos;lov bloklangan.
+              </p>
+            </div>
+            <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#92400E] border border-[#F59E0B]/30">
+              {formatMoney(pendingSummary.totalUzs, "UZS")}
+              {pendingSummary.totalUsd > 0 ? ` • ${formatMoney(pendingSummary.totalUsd, "USD")}` : ""}
+            </span>
+          </div>
+
+          <div className="mt-3.5 space-y-3">
+            {pendingEntries.map((entry) => (
+              <div
+                key={entry.id}
+                className="rounded-2xl border border-[#F59E0B]/30 bg-white p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold">{entry.customer.name}</span>
+                      {entry.confirmationStatus === "disputed" ? (
+                        <span className="rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-semibold text-[#991B1B]">
+                          ❌ Mijoz rad etdi
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                          Kutilmoqda ({entry.minutesWaiting || 0} daq)
+                        </span>
+                      )}
+                    </div>
+                    {entry.disputeReason && (
+                      <p className="mt-1 text-xs font-medium text-[#991B1B]">
+                        Sabab: {entry.disputeReason}
+                      </p>
+                    )}
+                    {entry.itemsNote && (
+                      <p className="mt-1 text-xs text-[#4B4E54]">{entry.itemsNote}</p>
+                    )}
+                    <p className="mt-1 text-[11px] text-[#5C6068]">
+                      To&apos;lov vaqtincha bloklangan • Yozdi: {entry.createdBy.fullName}
+                    </p>
+                  </div>
+                  <p className="text-base font-bold text-[#92400E]">
+                    {formatMoney(entry.amountMinor, entry.currency)}
+                  </p>
+                </div>
+
+                {/* 5-10 min stale confirmation warning with 2 actions */}
+                {entry.isStale5Min && (
+                  <div className="mt-3 rounded-2xl border border-[#F59E0B] bg-[#FEF3C7]/60 p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-[#92400E]">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      Shu qarz 5+ daqiqadan beri tasdiqlanmadi. Nima qilishni istaysiz?
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleActivateWithoutConfirm(entry.id)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0D5E58]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Qarz ro&apos;yxatiga qo&apos;shish
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleResendConfirmation(entry.id)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#92400E]/30 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#92400E] hover:bg-[#FFFBEB]"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        Mijozga yana eslatma yuborish
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EFEFE9] pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingDebt({
+                        id: entry.id,
+                        customerName: entry.customer.name,
+                        phone: entry.customer.phone || "",
+                        amountMinor: entry.amountMinor,
+                        currency: entry.currency,
+                        dueDate: entry.dueDate ? entry.dueDate.slice(0, 10) : "",
+                        itemsNote: entry.itemsNote || "",
+                        installmentCount: entry.installments?.length || 1,
+                      });
+                      setDebtModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#D4D4CD] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#EFEFE9]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Tahrirlash va qayta yuborish
+                  </button>
+
+                  {!entry.isStale5Min && (
+                    <button
+                      type="button"
+                      onClick={() => handleActivateWithoutConfirm(entry.id)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#0F766E]/30 bg-[#0F766E]/5 px-3 py-1 text-xs font-semibold text-[#0F766E] hover:bg-[#0F766E]/10"
+                    >
+                      <CheckCircle2 className="h-3 w-3" />
+                      Ro&apos;yxatga qo&apos;shish
+                    </button>
+                  )}
+
+                  {entry.inviteUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(entry.inviteUrl!);
+                        setActionMsg("Taklif havolasi nusxalandi.");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D4D4CD] px-3 py-1 text-xs font-semibold hover:bg-[#EFEFE9]"
+                    >
+                      <Copy className="h-3 w-3" />
+                      Taklif havolasi
+                    </button>
+                  )}
+
+                  {(isPrivileged || entry.createdBy.id === me?.user.id) && (
+                    <button
+                      type="button"
+                      onClick={() => handleHardDelete(entry.id)}
+                      className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Butunlay o&apos;chirish
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Search & Filter Tabs */}
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -235,7 +443,7 @@ export default function AppHomePage() {
         </div>
       </div>
 
-      {/* Debt List */}
+      {/* Main Debt List */}
       <div className="mt-4 space-y-3">
         {loading ? (
           <div className="rounded-2xl border border-[#E5E5E0] bg-white p-8 text-center text-sm text-[#5C6068]">
@@ -243,14 +451,21 @@ export default function AppHomePage() {
           </div>
         ) : entries.length === 0 ? (
           <div className="rounded-2xl border border-[#E5E5E0] bg-white p-10 text-center">
-            <p className="text-sm font-semibold">Hozircha yozuvlar yo&apos;q</p>
+            <p className="text-sm font-semibold">Asosiy ro&apos;yxatda qarzlar yo&apos;q</p>
             <p className="mt-1 text-xs text-[#5C6068]">
-              Pastdagi mikrofon tugmasini bosib ovoz bilan birinchi qarzni yozing.
+              «Qarz qo&apos;shish» tugmasini bosib yangi qarz kiriting.
             </p>
           </div>
         ) : (
           entries.map((entry) => {
             const st = entry.dueInfo;
+            const canHardDelete =
+              isPrivileged ||
+              (role === "seller" &&
+                entry.createdBy.id === me?.user.id &&
+                entry.confirmationStatus !== "confirmed" &&
+                entry.paidMinor === 0);
+
             return (
               <div
                 key={entry.id}
@@ -269,6 +484,11 @@ export default function AppHomePage() {
                         <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" />
                         {entry.customer.ratingScore}/5
                       </span>
+                      {entry.confirmationStatus === "confirmed" && (
+                        <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#166534]">
+                          ✓ Mijoz tasdiqlagan
+                        </span>
+                      )}
                       {st.kind === "overdue" && (
                         <span className="rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-semibold text-[#991B1B]">
                           {t.status.overdueDays(st.daysDiff)}
@@ -295,9 +515,7 @@ export default function AppHomePage() {
                       )}
                     </div>
                     {entry.itemsNote && (
-                      <p className="mt-1 text-xs text-[#4B4E54]">
-                        {entry.itemsNote}
-                      </p>
+                      <p className="mt-1 text-xs text-[#4B4E54]">{entry.itemsNote}</p>
                     )}
                     {entry.installments && entry.installments.length > 1 && (
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -317,9 +535,7 @@ export default function AppHomePage() {
                     )}
                     <p className="mt-1 text-[11px] text-[#5C6068]">
                       Yozdi: {entry.createdBy.fullName}
-                      {entry.dueDate
-                        ? ` • Muddat: ${entry.dueDate.slice(0, 10)}`
-                        : ""}
+                      {entry.dueDate ? ` • Muddat: ${entry.dueDate.slice(0, 10)}` : ""}
                     </p>
                   </div>
 
@@ -375,16 +591,28 @@ export default function AppHomePage() {
                       {t.actions.sms}
                     </button>
 
-                    {isPrivileged && (
-                      <button
-                        type="button"
-                        onClick={() => handleCancel(entry.id)}
-                        className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                        {t.actions.cancel}
-                      </button>
-                    )}
+                    <div className="ml-auto flex items-center gap-1">
+                      {isPrivileged && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancel(entry.id)}
+                          className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#5C6068] hover:bg-[#EFEFE9]"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          {t.actions.cancel}
+                        </button>
+                      )}
+                      {canHardDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleHardDelete(entry.id)}
+                          className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          {t.actions.deleteHard}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -393,30 +621,28 @@ export default function AppHomePage() {
         )}
       </div>
 
-      {/* Mobile Floating Action Buttons */}
-      <div className="no-print fixed bottom-20 right-4 z-30 flex items-center gap-2.5 sm:hidden">
+      {/* Mobile Floating Action Button */}
+      <div className="no-print fixed bottom-20 right-4 z-30 sm:hidden">
         <button
           type="button"
-          onClick={() => setVoiceModal({ open: true, mode: "manual" })}
-          aria-label="Qo'lda qo'shish"
-          className="flex h-12 w-12 items-center justify-center rounded-full border border-[#D4D4CD] bg-white text-[#111214] shadow-md"
+          onClick={() => {
+            setEditingDebt(null);
+            setDebtModalOpen(true);
+          }}
+          aria-label="Qarz qo'shish"
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-[#111214] text-white shadow-lg"
         >
-          <Plus className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setVoiceModal({ open: true, mode: "voice" })}
-          aria-label="Ovoz bilan yozish"
-          className="flex h-14 w-14 items-center justify-center rounded-full bg-[#0F766E] text-white shadow-lg"
-        >
-          <Mic className="h-6 w-6" />
+          <Plus className="h-6 w-6" />
         </button>
       </div>
 
-      <VoiceDebtModal
-        open={voiceModal.open}
-        initialMode={voiceModal.mode}
-        onClose={() => setVoiceModal((v) => ({ ...v, open: false }))}
+      <DebtModal
+        open={debtModalOpen}
+        editingDebt={editingDebt}
+        onClose={() => {
+          setDebtModalOpen(false);
+          setEditingDebt(null);
+        }}
         onSaved={loadData}
       />
 

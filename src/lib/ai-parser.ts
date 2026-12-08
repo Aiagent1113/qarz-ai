@@ -82,8 +82,19 @@ export function parseDebtLocal(transcript: string): ParsedDebt {
   const now = new Date();
   let due = new Date(now.getTime() + 7 * 86400000); // default +7 days
 
-  const inDaysMatch = lower.match(/(\d+)\s*(?:kun|kunda|kundan|дня|дней|через\s+\d+\s+д)/i);
-  if (inDaysMatch) {
+  const inMonthsMatch = lower.match(
+    /(\d+)\s*(?:oy|oyda|oydan|месяц(?:а|ев)?|мес)\b/i
+  );
+  const inDaysMatch = lower.match(
+    /(\d+)\s*(?:kun|kunda|kundan|дня|дней|через\s+\d+\s+д)/i
+  );
+  if (inMonthsMatch) {
+    const months = parseInt(inMonthsMatch[1], 10);
+    if (months > 0 && months <= 24) {
+      due = new Date(now);
+      due.setMonth(due.getMonth() + months);
+    }
+  } else if (inDaysMatch) {
     const days = parseInt(inDaysMatch[1], 10);
     if (days > 0 && days <= 365) {
       due = new Date(now.getTime() + days * 86400000);

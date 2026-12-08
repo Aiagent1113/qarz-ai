@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Qarz AI — Ovozli AI qarz daftari",
+    name: "Qarz AI — Aqlli qarz daftari va Telegram bot",
     short_name: "Qarz AI",
     description:
-      "Kichik do'kon va savdo nuqtalari uchun ovozli AI qarz daftari",
+      "Do'konlar va mijozlar uchun ikki tomonlama tasdiqlanadigan aqlli qarz daftari",
     start_url: "/app",
     display: "standalone",
     background_color: "#F7F7F5",
