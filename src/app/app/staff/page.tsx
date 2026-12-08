@@ -1,9 +1,28 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { UserPlus, ShieldCheck } from "lucide-react";
+import { UserPlus, ShieldCheck, AlertCircle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Lang } from "@/lib/i18n";
+import { safeFetchJson } from "@/lib/http";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+const ROLE_ITEMS = [
+  { value: "seller", label: "Sotuvchi" },
+  { value: "manager", label: "Boshqaruvchi" },
+];
 
 export default function StaffPage() {
   const [lang, setLang] = useState<Lang>("uz");
@@ -28,14 +47,16 @@ export default function StaffPage() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/staff");
-    const d = await res.json();
+    const res = await safeFetchJson<{
+      members?: typeof members;
+      logs?: typeof logs;
+    }>("/api/staff");
     if (!res.ok) {
-      setError(d.error || "Ruxsat yo'q");
+      setError(res.error || "Ruxsat yo'q");
       return;
     }
-    setMembers(d.members || []);
-    setLogs(d.logs || []);
+    setMembers(res.data.members || []);
+    setLogs(res.data.logs || []);
   }, []);
 
   useEffect(() => {
@@ -45,14 +66,13 @@ export default function StaffPage() {
   async function addStaff(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    const res = await fetch("/api/staff", {
+    const res = await safeFetchJson("/api/staff", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fullName, phone, role }),
     });
-    const d = await res.json();
     if (!res.ok) {
-      setError(d.error || "Xatolik");
+      setError(res.error || "Xatolik");
       return;
     }
     setFullName("");
@@ -62,99 +82,108 @@ export default function StaffPage() {
 
   return (
     <AppShell lang={lang} onLangChange={setLang}>
-      <h1 className="text-2xl font-bold">Xodimlar va Nazorat</h1>
-      <p className="mt-1 text-xs text-[#5C6068]">
-        Sotuvchi qarz yozadi, to&apos;lov oladi va hisobot ko&apos;radi; qarzni
-        bekor qilish va xodimlarni boshqarish esa faqat Egasi va Boshqaruvchida.
-      </p>
-
-      {/* Trial Banner */}
-      <div className="mt-4 flex items-center justify-between rounded-2xl border border-[#0F766E]/30 bg-[#0F766E]/10 p-4">
-        <div className="flex items-center gap-2.5">
-          <ShieldCheck className="h-5 w-5 text-[#0F766E]" />
-          <div>
-            <p className="text-sm font-bold">30 kunlik bepul sinov faol</p>
-            <p className="text-xs text-[#4B4E54]">
-              Barcha AI va eksport imkoniyatlari ochiq (247 000 so&apos;m / yil)
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold">Xodimlar va Nazorat</h1>
+        <p className="text-xs text-muted-foreground">
+          Sotuvchi qarz yozadi, to&apos;lov oladi va hisobot ko&apos;radi; qarzni
+          bekor qilish va xodimlarni boshqarish esa faqat Egasi va Boshqaruvchida.
+        </p>
       </div>
 
+      {/* Trial Banner */}
+      <Alert className="mt-4 border-primary/30 bg-accent/40">
+        <ShieldCheck className="size-5 text-primary" />
+        <AlertDescription className="flex flex-col gap-0.5">
+          <span className="text-sm font-bold text-foreground">
+            30 kunlik bepul sinov faol
+          </span>
+          <span className="text-xs text-muted-foreground">
+            Barcha AI va eksport imkoniyatlari ochiq (247 000 so&apos;m / yil)
+          </span>
+        </AlertDescription>
+      </Alert>
+
       {error && (
-        <div className="mt-4 rounded-2xl bg-[#FEE2E2] p-3.5 text-sm font-medium text-[#991B1B]">
-          {error}
-        </div>
+        <Alert variant="destructive" className="mt-4">
+          <AlertCircle className="size-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
-      <form
-        onSubmit={addStaff}
-        className="mt-5 grid gap-2.5 rounded-2xl border border-[#E5E5E0] bg-white p-4 sm:grid-cols-4"
-      >
-        <input
-          required
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          placeholder="Xodim ismi"
-          className="rounded-xl border border-[#D4D4CD] px-3 py-2 text-sm"
-        />
-        <input
-          required
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="+998 90 ..."
-          className="rounded-xl border border-[#D4D4CD] px-3 py-2 text-sm"
-        />
-        <select
-          value={role}
-          onChange={(e) =>
-            setRole(e.target.value === "manager" ? "manager" : "seller")
-          }
-          className="rounded-xl border border-[#D4D4CD] bg-white px-3 py-2 text-sm"
-        >
-          <option value="seller">Sotuvchi</option>
-          <option value="manager">Boshqaruvchi</option>
-        </select>
-        <button
-          type="submit"
-          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-sm font-semibold text-white"
-        >
-          <UserPlus className="h-4 w-4" />
-          Qo&apos;shish
-        </button>
-      </form>
+      <Card className="mt-5 rounded-2xl">
+        <CardContent className="pt-4">
+          <form onSubmit={addStaff} className="grid gap-2.5 sm:grid-cols-4">
+            <Input
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Xodim ismi"
+              className="min-h-10"
+            />
+            <Input
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+998 90 ..."
+              className="min-h-10"
+            />
+            <Select
+              items={ROLE_ITEMS}
+              value={role}
+              onValueChange={(val) =>
+                setRole(val === "manager" ? "manager" : "seller")
+              }
+            >
+              <SelectTrigger className="min-h-10 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {ROLE_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <Button type="submit" className="min-h-10 rounded-full font-semibold">
+              <UserPlus data-icon="inline-start" />
+              Qo&apos;shish
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
-      <div className="mt-5 space-y-2.5">
+      <div className="mt-5 flex flex-col gap-2.5">
         {members.map((m) => (
-          <div
-            key={m.id}
-            className="flex items-center justify-between rounded-2xl border border-[#E5E5E0] bg-white p-4"
-          >
-            <div>
-              <p className="font-bold">{m.user.fullName}</p>
-              <p className="text-xs text-[#5C6068]">{m.user.phone}</p>
-            </div>
-            <span className="rounded-full bg-[#EFEFE9] px-3 py-1 text-xs font-semibold capitalize">
-              {m.role}
-            </span>
-          </div>
+          <Card key={m.id} size="sm" className="rounded-2xl">
+            <CardContent className="flex items-center justify-between pt-1">
+              <div>
+                <p className="font-bold">{m.user.fullName}</p>
+                <p className="text-xs text-muted-foreground">{m.user.phone}</p>
+              </div>
+              <Badge variant="secondary" className="capitalize">
+                {m.role}
+              </Badge>
+            </CardContent>
+          </Card>
         ))}
       </div>
 
       <h2 className="mt-7 text-lg font-bold">So&apos;nggi amallar (Audit Log)</h2>
-      <div className="mt-3 space-y-2">
+      <div className="mt-3 flex flex-col gap-2">
         {logs.map((l) => (
-          <div
-            key={l.id}
-            className="flex items-center justify-between rounded-xl border border-[#E5E5E0] bg-white px-4 py-2.5 text-xs"
-          >
-            <span>
-              <b>{l.actor.fullName}</b> — {l.action}
-            </span>
-            <span className="text-[#5C6068]">
-              {l.createdAt.slice(0, 16).replace("T", " ")}
-            </span>
-          </div>
+          <Card key={l.id} size="sm" className="rounded-xl">
+            <CardContent className="flex items-center justify-between pt-1 text-xs">
+              <span>
+                <b>{l.actor.fullName}</b> — {l.action}
+              </span>
+              <span className="text-muted-foreground">
+                {l.createdAt.slice(0, 16).replace("T", " ")}
+              </span>
+            </CardContent>
+          </Card>
         ))}
       </div>
     </AppShell>

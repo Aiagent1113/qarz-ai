@@ -13,11 +13,22 @@ import {
   WalletCards,
   LogOut,
   Bell,
-  X,
   CheckCheck,
 } from "lucide-react";
 import { dict, Lang } from "@/lib/i18n";
 import { safeFetchJson } from "@/lib/http";
+import { cn } from "cn";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { ModeToggle } from "@/components/mode-toggle";
 
 export interface MeSession {
   authenticated: boolean;
@@ -119,7 +130,7 @@ export function AppShell({
   }
 
   async function markAllRead() {
-    await fetch("/api/notifications/read", {
+    await safeFetchJson("/api/notifications/read", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
@@ -131,15 +142,15 @@ export function AppShell({
   async function handleLang(next: Lang) {
     setLocalLang(next);
     onLangChange?.(next);
-    await fetch("/api/profile", {
+    await safeFetchJson("/api/profile", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ language: next }),
-    }).catch(() => {});
+    });
   }
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await safeFetchJson("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
   }
@@ -170,37 +181,42 @@ export function AppShell({
       : "Mijoz kabineti";
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#111214] pb-20 md:pb-0 md:flex">
+    <div className="min-h-screen bg-background text-foreground pb-20 md:flex md:pb-0">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden md:flex md:w-64 md:flex-col md:border-r md:border-[#E5E5E0] md:bg-white md:p-5">
-        <div className="flex items-center justify-between px-2">
-          <Link href={hasShop ? "/app" : "/app/my-debts"} className="flex items-center gap-2.5 min-w-0">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#111214] text-white">
-              <Sparkles className="h-4 w-4 text-[#2DD4BF]" />
+      <aside className="no-print hidden md:flex md:w-64 md:flex-col md:border-r md:border-sidebar-border md:bg-sidebar md:p-5 md:text-sidebar-foreground">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <Link
+            href={hasShop ? "/app" : "/app/my-debts"}
+            className="flex min-w-0 items-center gap-2.5"
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
+              <Sparkles className="size-4" />
             </span>
             <div className="min-w-0">
               <p className="text-base font-bold leading-none">QARZ AI</p>
-              <p className="mt-0.5 text-xs text-[#5C6068] truncate">
+              <p className="mt-1 truncate text-xs text-muted-foreground">
                 {displayShopName}
               </p>
             </div>
           </Link>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={openNotifications}
             aria-label="Bildirishnomalar"
-            className="relative rounded-full p-2 text-[#4B4E54] hover:bg-[#F7F7F5]"
+            className="relative shrink-0"
           >
-            <Bell className="h-4 w-4" />
+            <Bell className="size-4" />
             {unreadCount > 0 && (
-              <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[10px] font-bold text-white">
+              <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-primary-foreground">
                 {unreadCount}
               </span>
             )}
-          </button>
+          </Button>
         </div>
 
-        <nav className="mt-7 flex-1 space-y-1">
+        <nav className="mt-7 flex flex-1 flex-col gap-1">
           {navItems.map((item) => {
             const active =
               item.href === "/app"
@@ -210,111 +226,124 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                  active
-                    ? "bg-[#111214] text-white"
-                    : "text-[#4B4E54] hover:bg-[#F7F7F5] hover:text-[#111214]"
-                }`}
+                className={cn(
+                  buttonVariants({ variant: active ? "default" : "ghost" }),
+                  "min-h-10 w-full justify-start gap-3 px-3 text-sm font-medium"
+                )}
               >
-                <item.icon className="h-4 w-4" />
+                <item.icon className="size-4" />
                 {item.label}
               </Link>
             );
           })}
         </nav>
 
-        <div className="border-t border-[#E5E5E0] pt-4 space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <span className="rounded-full bg-[#EFEFE9] px-2.5 py-0.5 text-xs font-semibold">
-              {roleLabel}
-            </span>
-            <div className="flex rounded-full border border-[#D4D4CD] p-0.5 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => handleLang("uz")}
-                className={`rounded-full px-2 py-0.5 ${
-                  lang === "uz" ? "bg-[#111214] text-white" : "text-[#5C6068]"
-                }`}
-              >
-                UZ
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLang("ru")}
-                className={`rounded-full px-2 py-0.5 ${
-                  lang === "ru" ? "bg-[#111214] text-white" : "text-[#5C6068]"
-                }`}
-              >
-                RU
-              </button>
+        <div className="flex flex-col gap-3 border-t border-sidebar-border pt-4">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <Badge variant="secondary">{roleLabel}</Badge>
+            <div className="flex items-center gap-1.5">
+              <div className="flex rounded-full border border-border p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => handleLang("uz")}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 transition-colors",
+                    lang === "uz"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  UZ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLang("ru")}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 transition-colors",
+                    lang === "ru"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  RU
+                </button>
+              </div>
+              <ModeToggle />
             </div>
           </div>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={handleLogout}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[#5C6068] hover:bg-[#FEE2E2] hover:text-[#991B1B]"
+            className="min-h-10 w-full justify-start gap-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="size-4" />
             {t.actions.logout}
-          </button>
+          </Button>
         </div>
       </aside>
 
       {/* Mobile Header */}
-      <header className="no-print sticky top-0 z-20 flex items-center justify-between border-b border-[#E5E5E0] bg-white/95 px-4 py-3 backdrop-blur md:hidden">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#111214] text-white">
-            <Sparkles className="h-3.5 w-3.5 text-[#2DD4BF]" />
+      <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur md:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Sparkles className="size-4" />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-bold leading-none truncate">{displayShopName}</p>
-            <p className="text-[11px] text-[#5C6068]">{roleLabel}</p>
+            <p className="truncate text-sm font-bold leading-none">{displayShopName}</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">{roleLabel}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
+        <div className="flex items-center gap-1.5">
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={openNotifications}
             aria-label="Bildirishnomalar"
-            className="relative rounded-full p-1.5 text-[#4B4E54] hover:bg-[#EFEFE9]"
+            className="relative"
           >
-            <Bell className="h-4 w-4" />
+            <Bell className="size-4" />
             {unreadCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[10px] font-bold text-white">
+              <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-primary-foreground">
                 {unreadCount}
               </span>
             )}
-          </button>
-          <div className="flex rounded-full border border-[#D4D4CD] p-0.5 text-[11px] font-semibold">
+          </Button>
+          <ModeToggle />
+          <div className="flex rounded-full border border-border p-0.5 text-[11px] font-semibold">
             <button
               type="button"
               onClick={() => handleLang("uz")}
-              className={`rounded-full px-2 py-0.5 ${
-                lang === "uz" ? "bg-[#111214] text-white" : "text-[#5C6068]"
-              }`}
+              className={cn(
+                "rounded-full px-2 py-0.5",
+                lang === "uz" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+              )}
             >
               UZ
             </button>
             <button
               type="button"
               onClick={() => handleLang("ru")}
-              className={`rounded-full px-2 py-0.5 ${
-                lang === "ru" ? "bg-[#111214] text-white" : "text-[#5C6068]"
-              }`}
+              className={cn(
+                "rounded-full px-2 py-0.5",
+                lang === "ru" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+              )}
             >
               RU
             </button>
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={handleLogout}
             aria-label="Logout"
-            className="rounded-full p-1.5 text-[#5C6068] hover:bg-[#EFEFE9]"
           >
-            <LogOut className="h-4 w-4" />
-          </button>
+            <LogOut className="size-4" />
+          </Button>
         </div>
       </header>
 
@@ -324,7 +353,7 @@ export function AppShell({
       </main>
 
       {/* Mobile Bottom Nav */}
-      <nav className="no-print fixed bottom-0 left-0 right-0 z-20 flex items-center gap-1 overflow-x-auto border-t border-[#E5E5E0] bg-white px-2 py-1.5 md:hidden">
+      <nav className="no-print fixed right-0 bottom-0 left-0 z-20 flex items-center gap-1 overflow-x-auto border-t border-border bg-background/95 px-2 py-1.5 backdrop-blur md:hidden">
         {navItems.map((item) => {
           const active =
             item.href === "/app"
@@ -334,75 +363,64 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
-              className={`flex shrink-0 flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-medium ${
-                active ? "text-[#0F766E] font-semibold" : "text-[#5C6068]"
-              }`}
+              className={cn(
+                "flex min-h-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-medium transition-colors",
+                active ? "font-semibold text-primary" : "text-muted-foreground"
+              )}
             >
-              <item.icon className="h-4 w-4" />
+              <item.icon className="size-4" />
               <span className="whitespace-nowrap">{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
-      {/* Notifications Drawer */}
-      {notifOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
-          <div className="flex h-full w-full max-w-md flex-col bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5E5E0] pb-3.5">
-              <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-[#0F766E]" />
-                <h3 className="text-base font-bold">Bildirishnomalar</h3>
-              </div>
-              <div className="flex items-center gap-2">
-                {unreadCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={markAllRead}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#EFEFE9] px-3 py-1 text-xs font-semibold hover:bg-[#E5E5E0]"
-                  >
-                    <CheckCheck className="h-3.5 w-3.5" />
-                    O&apos;qildi
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen(false)}
-                  aria-label="Yopish"
-                  className="rounded-full p-1.5 text-[#5C6068] hover:bg-[#EFEFE9]"
+      {/* Notifications Sheet */}
+      <Sheet open={notifOpen} onOpenChange={setNotifOpen}>
+        <SheetContent side="right" className="flex flex-col gap-4 p-5 sm:max-w-md">
+          <SheetHeader className="flex flex-row items-center justify-between gap-2 p-0 pr-8">
+            <SheetTitle className="flex items-center gap-2 text-base font-bold">
+              <Bell className="size-4 text-primary" />
+              Bildirishnomalar
+            </SheetTitle>
+            {unreadCount > 0 && (
+              <Button type="button" variant="secondary" size="xs" onClick={markAllRead}>
+                <CheckCheck data-icon="inline-start" />
+                O&apos;qildi
+              </Button>
+            )}
+          </SheetHeader>
+          <Separator />
+          <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
+            {notifications.length === 0 ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                Hozircha bildirishnomalar yo&apos;q.
+              </p>
+            ) : (
+              notifications.map((n) => (
+                <Card
+                  key={n.id}
+                  size="sm"
+                  className={cn(
+                    "rounded-2xl",
+                    !n.isRead && "border-primary/40 bg-accent/40"
+                  )}
                 >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto">
-              {notifications.length === 0 ? (
-                <p className="py-10 text-center text-sm text-[#5C6068]">
-                  Hozircha bildirishnomalar yo&apos;q.
-                </p>
-              ) : (
-                notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`rounded-2xl border p-3.5 ${
-                      n.isRead
-                        ? "border-[#E5E5E0] bg-white"
-                        : "border-[#0F766E]/30 bg-[#0F766E]/5"
-                    }`}
-                  >
-                    <p className="text-sm font-bold">{n.title}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#4B4E54]">{n.body}</p>
-                    <p className="mt-1.5 text-[10px] text-[#5C6068]">
+                  <CardHeader className="pb-1">
+                    <CardTitle className="text-sm font-bold">{n.title}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-1.5">
+                    <p className="text-xs leading-relaxed text-muted-foreground">{n.body}</p>
+                    <p className="text-[10px] text-muted-foreground">
                       {n.createdAt.slice(0, 16).replace("T", " ")}
                     </p>
-                  </div>
-                ))
-              )}
-            </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
           </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
