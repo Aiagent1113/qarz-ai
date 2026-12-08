@@ -12,7 +12,7 @@ export interface SessionPayload {
 const DEV_FALLBACK_SECRET = "qarz-ai-local-dev-secret-change-in-production";
 
 export function getSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
+  const secret = process.env.SESSION_SECRET?.trim();
   if (secret && secret.length >= 16) {
     return secret;
   }

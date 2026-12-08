@@ -5,7 +5,9 @@ export function getTelegramBotUsername(): string {
     process.env.TELEGRAM_BOT_USERNAME ||
     process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ||
     "qarz_ai_bot"
-  ).replace(/^@/, "");
+  )
+    .trim()
+    .replace(/^@/, "");
 }
 
 export function buildTelegramDeepLink(
@@ -17,7 +19,7 @@ export function buildTelegramDeepLink(
 
 export function verifyTelegramWebhookSecret(
   headerValue: string | null,
-  expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET || ""
+  expectedSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim()
 ): boolean {
   if (!expectedSecret || !headerValue) return false;
   const a = Buffer.from(headerValue);
@@ -26,12 +28,58 @@ export function verifyTelegramWebhookSecret(
   return crypto.timingSafeEqual(a, b);
 }
 
+export async function checkTelegramBotToken(): Promise<{
+  configured: boolean;
+  valid: boolean;
+  botUsername: string | null;
+  status?: number;
+  error?: string;
+}> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) {
+    return { configured: false, valid: false, botUsername: null, error: "TELEGRAM_BOT_TOKEN not set" };
+  }
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
+      method: "GET",
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = (await res.json().catch(() => null)) as
+      | { ok?: boolean; result?: { username?: string }; description?: string }
+      | null;
+    if (!res.ok || !data?.ok) {
+      return {
+        configured: true,
+        valid: false,
+        botUsername: null,
+        status: res.status,
+        error: data?.description || `HTTP ${res.status}`,
+      };
+    }
+    return {
+      configured: true,
+      valid: true,
+      botUsername: data.result?.username ?? null,
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      valid: false,
+      botUsername: null,
+      error: err instanceof Error ? err.message : "Network error",
+    };
+  }
+}
+
 async function callTelegramApi(
   method: string,
   payload: Record<string, unknown>
 ): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return false;
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) {
+    console.error(`[telegram] TELEGRAM_BOT_TOKEN is missing while calling ${method}`);
+    return false;
+  }
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST",
@@ -39,8 +87,14 @@ async function callTelegramApi(
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(5000),
     });
-    return res.ok;
-  } catch {
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      console.error(`[telegram] ${method} failed with HTTP ${res.status}: ${errBody}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[telegram] ${method} fetch error:`, err instanceof Error ? err.message : err);
     return false;
   }
 }

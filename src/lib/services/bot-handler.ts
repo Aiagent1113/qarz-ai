@@ -519,7 +519,6 @@ export async function handleTelegramUpdate(
   deps: BotDeps = {}
 ): Promise<{ ok: true; duplicate?: boolean }> {
   const db = await resolveDb(deps.db);
-  const sendTg = deps.sendTg ?? sendTelegramMessage;
 
   if (typeof update.update_id === "number") {
     const seen = await db.telegramUpdateLog.findUnique({
@@ -528,10 +527,41 @@ export async function handleTelegramUpdate(
     if (seen) return { ok: true, duplicate: true };
     try {
       await db.telegramUpdateLog.create({ data: { updateId: update.update_id } });
-    } catch {
-      return { ok: true, duplicate: true };
+    } catch (err) {
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code?: unknown }).code)
+          : "";
+      const msgText = err instanceof Error ? err.message : String(err);
+      if (code === "P2002" || /P2002|unique/i.test(msgText)) {
+        return { ok: true, duplicate: true };
+      }
+      throw err;
     }
   }
+
+  try {
+    return await dispatchTelegramUpdate(update, deps);
+  } catch (err) {
+    if (typeof update.update_id === "number") {
+      try {
+        if (typeof db.telegramUpdateLog.deleteMany === "function") {
+          await db.telegramUpdateLog.deleteMany({ where: { updateId: update.update_id } });
+        }
+      } catch {
+        // best-effort cleanup so Telegram can retry
+      }
+    }
+    throw err;
+  }
+}
+
+async function dispatchTelegramUpdate(
+  update: TelegramUpdate,
+  deps: BotDeps
+): Promise<{ ok: true }> {
+  const db = await resolveDb(deps.db);
+  const sendTg = deps.sendTg ?? sendTelegramMessage;
 
   if (update.callback_query) {
     await handleCallbackQuery(update.callback_query, deps);
@@ -600,10 +630,13 @@ export async function handleTelegramUpdate(
       },
     });
 
-    await sendTg(
+    const sent = await sendTg(
       chatId,
       "Assalomu alaykum! <b>Qarz AI</b> botiga xush kelibsiz.\n\nIltimos, <b>ism-familiyangizni</b> yozib yuboring:"
     );
+    if (!sent && !deps.sendTg) {
+      throw new Error("Telegram sendMessage failed on /start");
+    }
     return { ok: true };
   }
 

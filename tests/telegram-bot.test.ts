@@ -48,6 +48,10 @@ function createBotTestHarness() {
         updateLogs.add(data.updateId);
         return data;
       },
+      deleteMany: async ({ where }: { where: { updateId: number } }) => {
+        const deleted = updateLogs.delete(where.updateId) ? 1 : 0;
+        return { count: deleted };
+      },
     },
     telegramSession: {
       findUnique: async ({ where }: { where: { chatId: string } }) =>
@@ -488,5 +492,44 @@ describe("Telegram bot handler", () => {
     );
     const updatedDebt = h.debts.find((d) => d.id === (invitedDebt as { id: string }).id);
     assert.equal(updatedDebt?.customerId, existingCust.id);
+  });
+
+  it("propagates non-P2002 DB errors and rolls back updateId log on dispatch failure", async () => {
+    const h = createBotTestHarness();
+
+    const originalCreate = h.db.telegramUpdateLog.create;
+    h.db.telegramUpdateLog.create = async () => {
+      throw new Error("Connection terminated unexpectedly");
+    };
+    await assert.rejects(
+      () =>
+        handleTelegramUpdate(
+          { update_id: 901, message: { chat: { id: 5005 }, from: { id: 5005 }, text: "/start" } } as TelegramUpdate,
+          h.deps
+        ),
+      /Connection terminated/
+    );
+    h.db.telegramUpdateLog.create = originalCreate;
+
+    const originalUpsert = h.db.telegramSession.upsert;
+    h.db.telegramSession.upsert = async () => {
+      throw new Error("Transient DB failure");
+    };
+    await assert.rejects(
+      () =>
+        handleTelegramUpdate(
+          { update_id: 902, message: { chat: { id: 5005 }, from: { id: 5005 }, text: "/start" } } as TelegramUpdate,
+          h.deps
+        ),
+      /Transient DB failure/
+    );
+    // Retrying same update_id after recovery must succeed instead of being treated as duplicate
+    h.db.telegramSession.upsert = originalUpsert;
+    const retryRes = await handleTelegramUpdate(
+      { update_id: 902, message: { chat: { id: 5005 }, from: { id: 5005 }, text: "/start" } } as TelegramUpdate,
+      h.deps
+    );
+    assert.equal(retryRes.duplicate, undefined);
+    assert.match(h.sentMessages.at(-1)!.text, /ism-familiyangiz/i);
   });
 });
