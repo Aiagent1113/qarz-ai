@@ -12,7 +12,7 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     await expect(page.getByRole("heading", { name: /Qarz daftari/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /30 kun bepul boshlash/i })).toBeVisible();
     await expect(page.getByText(/Telegram Bot \+ Mobil Ilova/i)).toBeVisible();
-    await expect(page.getByText(/1, 3, 6, 12 oylik bo‘lib to‘lash/i)).toBeVisible();
+    await expect(page.getByText("1, 3, 6, 12 oylik bo‘lib to‘lash", { exact: true })).toBeVisible();
 
     const a11y = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa"])
@@ -21,6 +21,20 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
       (v) => v.impact === "critical" || v.impact === "serious"
     );
     expect(seriousOrCritical).toEqual([]);
+
+    // Verify Dark Mode toggle works and passes critical/serious a11y checks
+    await page.getByRole("button", { name: /Mavzuni tanlash/i }).click();
+    await page.getByRole("menuitem", { name: /Qora \(Dark\)/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    const darkA11y = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const darkSerious = darkA11y.violations.filter(
+      (v) => v.impact === "critical" || v.impact === "serious"
+    );
+    expect(darkSerious).toEqual([]);
+    await expect(page.getByRole("heading", { name: /Ko‘p beriladigan savollar/i })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -41,6 +55,10 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     ).toBeVisible();
     const otpInput = page.getByPlaceholder("•••••");
     await expect(otpInput).toHaveAttribute("maxlength", "5");
+
+    // Inline Zod validation feedback works when submitting empty/invalid code
+    await page.getByRole("button", { name: /Tasdiqlash va kirish/i }).click();
+    await expect(page.getByText(/5 xonali raqamli kodni kiriting/i)).toBeVisible();
 
     // Deprecated demo endpoints must return 410 Gone
     const oldReqStatus = await page.evaluate(async () => {

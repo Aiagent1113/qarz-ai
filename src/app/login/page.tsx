@@ -3,22 +3,75 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Sparkles, Phone, KeyRound, Send, ArrowRight, ExternalLink } from "lucide-react";
+import { z } from "zod";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Sparkles,
+  Phone,
+  KeyRound,
+  Send,
+  ArrowRight,
+  ExternalLink,
+  AlertCircle,
+} from "lucide-react";
 import { safeFetchJson } from "@/lib/http";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { ModeToggle } from "@/components/mode-toggle";
+
+const loginSchema = z.object({
+  phone: z.string().trim().optional(),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{5}$/, "Telegram botdan olingan 5 xonali raqamli kodni kiriting"),
+});
+
+type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
   const [linkToken, setLinkToken] = useState("");
   const [botUrl, setBotUrl] = useState("");
   const [loadingBot, setLoadingBot] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [serverError, setServerError] = useState("");
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    setError,
+    watch,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      phone: "",
+      code: "",
+    },
+  });
+
+  const codeValue = watch("code") || "";
 
   async function openTelegramBot() {
     setLoadingBot(true);
-    setError("");
+    setServerError("");
     try {
       const res = await safeFetchJson<{
         linkToken?: string;
@@ -31,139 +84,169 @@ export default function LoginPage() {
         window.open(res.data.botUrl, "_blank", "noopener,noreferrer");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Xatolik yuz berdi");
+      setServerError(err instanceof Error ? err.message : "Xatolik yuz berdi");
     } finally {
       setLoadingBot(false);
     }
   }
 
-  async function handleVerify(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
-    try {
-      const res = await safeFetchJson<{ redirectTo?: string }>(
-        "/api/auth/verify-telegram-otp",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            phone: phone.trim() || undefined,
-            linkToken: linkToken || undefined,
-            code: code.trim(),
-          }),
-        }
-      );
-      if (!res.ok) throw new Error(res.error || "Kod xato");
-      router.push(res.data.redirectTo || "/app");
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Xatolik yuz berdi");
-    } finally {
-      setLoading(false);
+  async function onSubmit(values: LoginFormValues) {
+    setServerError("");
+    const phoneTrimmed = (values.phone || "").trim();
+    if (!linkToken && phoneTrimmed.length < 7) {
+      setError("phone", {
+        type: "manual",
+        message: "Telefon raqamni kiriting (yoki avval Telegram bot tugmasini bosing)",
+      });
+      return;
     }
+
+    const res = await safeFetchJson<{ redirectTo?: string }>(
+      "/api/auth/verify-telegram-otp",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: phoneTrimmed || undefined,
+          linkToken: linkToken || undefined,
+          code: values.code.trim(),
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      setServerError(res.error || "Kod xato");
+      return;
+    }
+
+    router.push(res.data.redirectTo || "/app");
+    router.refresh();
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F7F7F5] px-4 py-10 text-[#111214]">
-      <Link href="/" className="mb-6 flex items-center gap-2.5">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#111214] text-white">
-          <Sparkles className="h-4 w-4 text-[#2DD4BF]" />
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10 text-foreground">
+      <div className="absolute top-4 right-4">
+        <ModeToggle />
+      </div>
+
+      <Link href="/" className="mb-6 flex min-h-11 items-center gap-2.5 px-2">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+          <Sparkles className="size-4" />
         </span>
         <span className="text-xl font-bold tracking-tight">QARZ AI</span>
       </Link>
 
-      <div className="w-full max-w-md rounded-3xl border border-[#E5E5E0] bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-2xl font-bold">Kirish va Ro‘yxatdan o‘tish</h1>
-        <p className="mt-1.5 text-sm leading-relaxed text-[#5C6068]">
-          Xavfsizlik uchun Telegram botda ism va telefon raqamingizni tasdiqlang,
-          so‘ng berilgan <b>5 xonali kodni</b> shu yerga kiriting.
-        </p>
+      <Card className="w-full max-w-md rounded-3xl shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-2xl font-bold">
+            Kirish va Ro‘yxatdan o‘tish
+          </CardTitle>
+          <CardDescription className="leading-relaxed">
+            Xavfsizlik uchun Telegram botda ism va telefon raqamingizni tasdiqlang,
+            so‘ng berilgan <b className="text-foreground">5 xonali kodni</b> shu yerga kiriting.
+          </CardDescription>
+        </CardHeader>
 
-        {error && (
-          <div className="mt-4 rounded-xl bg-[#FEE2E2] px-4 py-2.5 text-sm font-medium text-[#991B1B]">
-            {error}
-          </div>
-        )}
-
-        <div className="mt-5 rounded-2xl border border-[#0F766E]/25 bg-[#0F766E]/5 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F766E]">
-            1-qadam: Telegram botdan kod olish
-          </p>
-          <p className="mt-1 text-xs text-[#4B4E54]">
-            Botda <b>/start</b> bosib ismingizni yozing va{" "}
-            <b>«Telefon raqamni ulashish»</b> tugmasini bosing.
-          </p>
-          <button
-            type="button"
-            disabled={loadingBot}
-            onClick={openTelegramBot}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[#0F766E] py-2.5 text-sm font-semibold text-white transition hover:bg-[#0D5E58] disabled:opacity-50"
-          >
-            <Send className="h-4 w-4" />
-            {loadingBot ? "Tayyorlanmoqda..." : "Telegram bot orqali kod olish"}
-          </button>
-
-          {botUrl && (
-            <a
-              href={botUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2.5 flex items-center justify-center gap-1 text-xs font-semibold text-[#0F766E] underline"
-            >
-              Bot ochilmasa, bu havolani bosing
-              <ExternalLink className="h-3 w-3" />
-            </a>
+        <CardContent className="flex flex-col gap-5">
+          {serverError && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertDescription>{serverError}</AlertDescription>
+            </Alert>
           )}
-        </div>
 
-        <form onSubmit={handleVerify} className="mt-5 space-y-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-[#5C6068]">
-              Telefon raqam {linkToken ? "(ixtiyoriy — bot bilan ulangan)" : ""}
-            </label>
-            <div className="flex items-center gap-2 rounded-xl border border-[#D4D4CD] bg-[#F7F7F5] px-3.5 py-2.5">
-              <Phone className="h-4 w-4 text-[#5C6068]" />
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full bg-transparent text-sm font-medium outline-none"
-                placeholder="+998 90 000 00 00"
-                required={!linkToken}
-              />
-            </div>
+          <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-accent/50 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+              1-qadam: Telegram botdan kod olish
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Botda <b className="text-foreground">/start</b> bosib ismingizni yozing va{" "}
+              <b className="text-foreground">«Telefon raqamni ulashish»</b> tugmasini bosing.
+            </p>
+            <Button
+              type="button"
+              disabled={loadingBot}
+              onClick={openTelegramBot}
+              className="min-h-11 w-full rounded-full font-semibold"
+            >
+              <Send data-icon="inline-start" />
+              {loadingBot ? "Tayyorlanmoqda..." : "Telegram bot orqali kod olish"}
+            </Button>
+
+            {botUrl && (
+              <a
+                href={botUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-9 items-center justify-center gap-1 text-xs font-semibold text-primary underline"
+              >
+                Bot ochilmasa, bu havolani bosing
+                <ExternalLink className="size-3" />
+              </a>
+            )}
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-[#5C6068]">
-              5 xonali Telegram kodi
-            </label>
-            <div className="flex items-center gap-2 rounded-xl border border-[#D4D4CD] bg-[#F7F7F5] px-3.5 py-2.5">
-              <KeyRound className="h-4 w-4 text-[#5C6068]" />
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={5}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
-                className="w-full bg-transparent text-lg font-bold tracking-[0.35em] outline-none"
-                placeholder="•••••"
-                required
-              />
-            </div>
-          </div>
+          <form onSubmit={handleSubmit(onSubmit)} noValidate>
+            <FieldGroup>
+              <Field data-invalid={Boolean(errors.phone)}>
+                <FieldLabel htmlFor="login-phone">
+                  Telefon raqam {linkToken ? "(ixtiyoriy — bot bilan ulangan)" : ""}
+                </FieldLabel>
+                <div className="relative flex items-center">
+                  <Phone className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+                  <Input
+                    id="login-phone"
+                    type="tel"
+                    placeholder="+998 90 000 00 00"
+                    className="min-h-11 pl-9"
+                    aria-invalid={Boolean(errors.phone)}
+                    {...register("phone")}
+                  />
+                </div>
+                {errors.phone ? (
+                  <FieldError>{errors.phone.message}</FieldError>
+                ) : (
+                  <FieldDescription>
+                    Masalan: +998 90 123 45 67
+                  </FieldDescription>
+                )}
+              </Field>
 
-          <button
-            type="submit"
-            disabled={loading || code.length !== 5}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#111214] py-3 text-sm font-semibold text-white transition hover:bg-[#26282C] disabled:opacity-50"
-          >
-            {loading ? "Tekshirilmoqda..." : "Tasdiqlash va kirish"}
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </form>
-      </div>
+              <Field data-invalid={Boolean(errors.code)}>
+                <FieldLabel htmlFor="login-code">5 xonali Telegram kodi</FieldLabel>
+                <div className="relative flex items-center">
+                  <KeyRound className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+                  <Input
+                    id="login-code"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={5}
+                    placeholder="•••••"
+                    className="min-h-11 pl-9 text-lg font-bold tracking-[0.35em]"
+                    aria-invalid={Boolean(errors.code)}
+                    value={codeValue}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "").slice(0, 5);
+                      setValue("code", digits, { shouldValidate: errors.code !== undefined });
+                    }}
+                  />
+                </div>
+                {errors.code && <FieldError>{errors.code.message}</FieldError>}
+              </Field>
+
+              <Button
+                type="submit"
+                size="lg"
+                disabled={isSubmitting}
+                className="min-h-11 w-full rounded-full font-semibold"
+              >
+                {isSubmitting ? "Tekshirilmoqda..." : "Tasdiqlash va kirish"}
+                <ArrowRight data-icon="inline-end" />
+              </Button>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }
