@@ -38,7 +38,7 @@ model User {
   telegramNotificationsEnabled Boolean  @default(true)
   activeShopId                 String?
   createdAt                    DateTime @default(now())
-  updatedAt                    DateTime @updatedAt
+  updatedAt                    DateTime @default(now()) @updatedAt
 
   memberships    ShopMember[]
   createdDebts   DebtEntry[]    @relation("DebtCreatedBy")
