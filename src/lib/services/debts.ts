@@ -2,7 +2,12 @@ import crypto from "crypto";
 import { canCancelDebt, canViewReports, type Role } from "../auth-core";
 import { computeCustomerRating, formatMoney, getDueStatus } from "../format";
 import { normalizePhoneUz } from "../phone";
-import { buildTelegramDeepLink, escapeHtml } from "../telegram";
+import {
+  buildTelegramDeepLink,
+  buildTelegramDeepLinkAsync,
+  escapeHtml,
+  resolveTelegramBotUsername,
+} from "../telegram";
 import { notifyUser, resolveDb, type ServiceDeps } from "./notifications";
 
 export const ALLOWED_INSTALLMENTS = [1, 3, 6, 12] as const;
@@ -77,7 +82,9 @@ async function sendCustomerConfirmationPrompt(
   deps: ServiceDeps
 ): Promise<{ sentTelegram: boolean; inviteUrl: string | null }> {
   const db = await resolveDb(deps.db);
-  const inviteUrl = params.inviteToken ? buildTelegramDeepLink(params.inviteToken) : null;
+  const inviteUrl = params.inviteToken
+    ? await buildTelegramDeepLinkAsync(params.inviteToken)
+    : null;
 
   if (!params.normalizedPhone) {
     return { sentTelegram: false, inviteUrl };
@@ -367,6 +374,9 @@ export async function listShopDebts(
   });
 
   const nowMs = Date.now();
+  const botUsername = rawEntries.some((e) => Boolean(e.inviteToken))
+    ? await resolveTelegramBotUsername()
+    : null;
   const enriched = rawEntries.map((entry) => {
     const dueInfo = getDueStatus(entry.dueDate, entry.status);
     const remainingMinor = Math.max(0, entry.amountMinor - entry.paidMinor);
@@ -383,7 +393,10 @@ export async function listShopDebts(
       dueInfo,
       minutesWaiting,
       isStale5Min,
-      inviteUrl: entry.inviteToken ? buildTelegramDeepLink(entry.inviteToken) : null,
+      inviteUrl:
+        entry.inviteToken && botUsername
+          ? buildTelegramDeepLink(entry.inviteToken, botUsername)
+          : null,
     };
   });
 

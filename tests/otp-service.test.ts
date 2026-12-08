@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { verifyTelegramWebhookSecret, buildTelegramDeepLink } from "../src/lib/telegram";
+import {
+  verifyTelegramWebhookSecret,
+  buildTelegramDeepLink,
+  resolveTelegramBotUsername,
+} from "../src/lib/telegram";
 import {
   generateFiveDigitCode,
   hashOtpCode,
@@ -126,6 +130,7 @@ function createInMemoryOtpDb() {
 describe("telegram helpers", () => {
   it("verifies webhook secret with constant-time check", () => {
     assert.equal(verifyTelegramWebhookSecret("secret-123", "secret-123"), true);
+    assert.equal(verifyTelegramWebhookSecret("secret-123", "  secret-123  "), true);
     assert.equal(verifyTelegramWebhookSecret("wrong", "secret-123"), false);
     assert.equal(verifyTelegramWebhookSecret(null, "secret-123"), false);
     assert.equal(verifyTelegramWebhookSecret("any", ""), false);
@@ -134,6 +139,37 @@ describe("telegram helpers", () => {
   it("builds valid Telegram deep link", () => {
     const link = buildTelegramDeepLink("auth_abc123", "qarz_ai_bot");
     assert.equal(link, "https://t.me/qarz_ai_bot?start=auth_abc123");
+  });
+
+  it("resolves live bot username from TELEGRAM_BOT_TOKEN and caches it", async () => {
+    const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+    const prevUsername = process.env.TELEGRAM_BOT_USERNAME;
+    const prevFetch = globalThis.fetch;
+    let calls = 0;
+
+    process.env.TELEGRAM_BOT_TOKEN = "999999:TEST_TOKEN";
+    process.env.TELEGRAM_BOT_USERNAME = "qarz_ai_bot";
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response(
+        JSON.stringify({ ok: true, result: { username: "qarz_ai_uz_bot" } }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const first = await resolveTelegramBotUsername();
+      const second = await resolveTelegramBotUsername();
+      assert.equal(first, "qarz_ai_uz_bot");
+      assert.equal(second, "qarz_ai_uz_bot");
+      assert.equal(calls, 1);
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+      else process.env.TELEGRAM_BOT_TOKEN = prevToken;
+      if (prevUsername === undefined) delete process.env.TELEGRAM_BOT_USERNAME;
+      else process.env.TELEGRAM_BOT_USERNAME = prevUsername;
+    }
   });
 });
 

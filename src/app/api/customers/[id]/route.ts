@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getDueStatus } from "@/lib/format";
 import { isConfirmedForBalance } from "@/lib/services/debts";
-import { buildTelegramDeepLink } from "@/lib/telegram";
+import { buildTelegramDeepLink, resolveTelegramBotUsername } from "@/lib/telegram";
 
 export async function GET(
   _req: Request,
@@ -38,6 +38,9 @@ export async function GET(
 
   let balanceUzs = 0;
   let balanceUsd = 0;
+  const botUsername = customer.debts.some((d) => Boolean(d.inviteToken))
+    ? await resolveTelegramBotUsername()
+    : null;
   const enrichedDebts = customer.debts.map((d) => {
     const remaining = Math.max(0, d.amountMinor - d.paidMinor);
     if (
@@ -52,7 +55,7 @@ export async function GET(
       ...d,
       remainingMinor: remaining,
       dueInfo: getDueStatus(d.dueDate, d.status),
-      inviteUrl: d.inviteToken ? buildTelegramDeepLink(d.inviteToken) : null,
+      inviteUrl: d.inviteToken && botUsername ? buildTelegramDeepLink(d.inviteToken, botUsername) : null,
     };
   });
 

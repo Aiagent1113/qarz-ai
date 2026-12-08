@@ -1,10 +1,17 @@
 import crypto from "crypto";
 
+const DEFAULT_BOT_USERNAME = "qarz_ai_uz_bot";
+
+let cachedTokenKey = "";
+let cachedResolvedUsername: string | null = null;
+let inflightUsernameLookup: Promise<string | null> | null = null;
+
 export function getTelegramBotUsername(): string {
   return (
     process.env.TELEGRAM_BOT_USERNAME ||
     process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ||
-    "qarz_ai_bot"
+    cachedResolvedUsername ||
+    DEFAULT_BOT_USERNAME
   )
     .trim()
     .replace(/^@/, "");
@@ -17,13 +24,46 @@ export function buildTelegramDeepLink(
   return `https://t.me/${botUsername}?start=${encodeURIComponent(startParam)}`;
 }
 
+export async function resolveTelegramBotUsername(): Promise<string> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  if (token) {
+    if (cachedTokenKey !== token) {
+      cachedTokenKey = token;
+      cachedResolvedUsername = null;
+      inflightUsernameLookup = null;
+    }
+    if (cachedResolvedUsername) {
+      return cachedResolvedUsername;
+    }
+    if (!inflightUsernameLookup) {
+      inflightUsernameLookup = checkTelegramBotToken().then((info) => {
+        if (info.valid && info.botUsername) {
+          cachedResolvedUsername = info.botUsername.replace(/^@/, "");
+          return cachedResolvedUsername;
+        }
+        return null;
+      });
+    }
+    const resolved = await inflightUsernameLookup;
+    if (resolved) return resolved;
+    inflightUsernameLookup = null;
+  }
+  return getTelegramBotUsername();
+}
+
+export async function buildTelegramDeepLinkAsync(startParam: string): Promise<string> {
+  const botUsername = await resolveTelegramBotUsername();
+  return buildTelegramDeepLink(startParam, botUsername);
+}
+
 export function verifyTelegramWebhookSecret(
   headerValue: string | null,
-  expectedSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim()
+  expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET || ""
 ): boolean {
-  if (!expectedSecret || !headerValue) return false;
+  const normalizedExpected = expectedSecret.trim();
+  if (!normalizedExpected || !headerValue) return false;
   const a = Buffer.from(headerValue);
-  const b = Buffer.from(expectedSecret);
+  const b = Buffer.from(normalizedExpected);
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
