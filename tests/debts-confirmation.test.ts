@@ -629,4 +629,38 @@ describe("debt confirmation, 5-min stale alerts, payments & hard delete", () => 
     assert.equal(notifications.length, notifCountBefore);
     assert.equal(tgCalls, 0);
   });
+
+  it("formats USD remaining limit cleanly in payment overpayment error", async () => {
+    const { db } = createInMemoryDebtDb();
+    const created = await createShopDebt(
+      {
+        shopId: "s_1",
+        userId: "u_seller",
+        customerName: "Dollar Mijoz",
+        amountMinor: 1000, // $10.00
+        currency: "USD",
+        installmentCount: 1,
+        requireConfirmation: false,
+      },
+      { db: db as never, sendTg: async () => true }
+    );
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+
+    const overpay = await recordDebtPayment(
+      {
+        shopId: "s_1",
+        userId: "u_seller",
+        debtId: created.debt.id,
+        amountMinor: 2000, // $20.00 > $10.00
+      },
+      { db: db as never, sendTg: async () => true }
+    );
+    assert.equal(overpay.ok, false);
+    if (!overpay.ok) {
+      assert.equal(overpay.status, 400);
+      assert.match(overpay.error, /\$10/);
+      assert.equal(overpay.error.includes("1000"), false);
+    }
+  });
 });

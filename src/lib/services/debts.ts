@@ -1022,7 +1022,7 @@ export async function recordDebtPayment(
       return {
         ok: false as const,
         status: 400,
-        error: `To'lov summasi 1 dan ${remaining} gacha bo'lishi kerak`,
+        error: `To'lov summasi ${formatMoney(remaining, freshDebt.currency)} dan oshmasligi kerak`,
       };
     }
 
