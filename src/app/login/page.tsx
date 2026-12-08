@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Sparkles, Phone, KeyRound, Send, ArrowRight, ExternalLink } from "lucide-react";
+import { safeFetchJson } from "@/lib/http";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,13 +20,15 @@ export default function LoginPage() {
     setLoadingBot(true);
     setError("");
     try {
-      const res = await fetch("/api/auth/telegram-init", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Bot havolasini olishda xatolik");
-      setLinkToken(data.linkToken || "");
-      setBotUrl(data.botUrl || "");
-      if (data.botUrl) {
-        window.open(data.botUrl, "_blank", "noopener,noreferrer");
+      const res = await safeFetchJson<{
+        linkToken?: string;
+        botUrl?: string;
+      }>("/api/auth/telegram-init", { method: "POST" });
+      if (!res.ok) throw new Error(res.error || "Bot havolasini olishda xatolik");
+      setLinkToken(res.data.linkToken || "");
+      setBotUrl(res.data.botUrl || "");
+      if (res.data.botUrl) {
+        window.open(res.data.botUrl, "_blank", "noopener,noreferrer");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Xatolik yuz berdi");
@@ -39,18 +42,20 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/auth/verify-telegram-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: phone.trim() || undefined,
-          linkToken: linkToken || undefined,
-          code: code.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Kod xato");
-      router.push(data.redirectTo || "/app");
+      const res = await safeFetchJson<{ redirectTo?: string }>(
+        "/api/auth/verify-telegram-otp",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            phone: phone.trim() || undefined,
+            linkToken: linkToken || undefined,
+            code: code.trim(),
+          }),
+        }
+      );
+      if (!res.ok) throw new Error(res.error || "Kod xato");
+      router.push(res.data.redirectTo || "/app");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Xatolik yuz berdi");

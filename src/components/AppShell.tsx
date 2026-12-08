@@ -17,6 +17,7 @@ import {
   CheckCheck,
 } from "lucide-react";
 import { dict, Lang } from "@/lib/i18n";
+import { safeFetchJson } from "@/lib/http";
 
 export interface MeSession {
   authenticated: boolean;
@@ -81,16 +82,17 @@ export function AppShell({
       return;
     }
     let cancelled = false;
-    fetch("/api/auth/me")
-      .then(async (res) => {
-        if (res.status === 401) {
-          router.push("/login");
-          return null;
+    safeFetchJson<MeSession>("/api/auth/me")
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          if (res.status === 401) {
+            router.push("/login");
+          }
+          return;
         }
-        return res.json();
-      })
-      .then((data: MeSession | null) => {
-        if (!cancelled && data?.authenticated) {
+        const data = res.data;
+        if (data?.authenticated) {
           setMe(data);
           setUnreadCount(data.unreadNotificationsCount || 0);
           if (!propLang && (data.user.language === "uz" || data.user.language === "ru")) {
@@ -107,11 +109,12 @@ export function AppShell({
 
   async function openNotifications() {
     setNotifOpen(true);
-    const res = await fetch("/api/notifications");
+    const res = await safeFetchJson<{ notifications?: NotificationItem[]; unreadCount?: number }>(
+      "/api/notifications"
+    );
     if (res.ok) {
-      const data = await res.json();
-      setNotifications(data.notifications || []);
-      setUnreadCount(data.unreadCount || 0);
+      setNotifications(res.data.notifications || []);
+      setUnreadCount(res.data.unreadCount || 0);
     }
   }
 
