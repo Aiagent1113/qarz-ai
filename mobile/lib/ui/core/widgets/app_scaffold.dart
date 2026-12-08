@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -52,14 +53,18 @@ class AppScaffold extends StatelessWidget {
                   Container(
                     width: 34,
                     height: 34,
+                    alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: cs.primary,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(
-                      LucideIcons.sparkles,
-                      size: 18,
-                      color: cs.primaryForeground,
+                    child: Text(
+                      'Q',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: cs.primaryForeground,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -94,6 +99,7 @@ class AppScaffold extends StatelessWidget {
                       size: 18,
                     ),
                     onPressed: () {
+                      HapticFeedback.lightImpact();
                       themeController.setMode(
                         isDark ? ThemeMode.light : ThemeMode.dark,
                       );
@@ -119,7 +125,10 @@ class AppScaffold extends StatelessWidget {
               final active = currentPath == item.path;
               return Expanded(
                 child: InkWell(
-                  onTap: () => context.go(item.path),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    context.go(item.path);
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Column(

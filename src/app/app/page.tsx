@@ -14,6 +14,8 @@ import {
   Pencil,
   AlertTriangle,
   CheckCircle2,
+  XCircle,
+  Clock,
   Send,
   Copy,
 } from "lucide-react";
@@ -291,11 +293,12 @@ export default function AppHomePage() {
 
       {/* Pending / Disputed Confirmation Section */}
       {pendingEntries.length > 0 && (
-        <Card className="mt-6 rounded-3xl border-chart-3/40 bg-chart-3/10">
+        <Card className="mt-6 rounded-2xl border-border bg-muted/40 shadow-none">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col gap-1">
-              <CardTitle className="text-base font-bold">
-                ⏳ Tasdiqlanishi kutilmoqda ({pendingSummary.count} ta)
+              <CardTitle className="flex items-center gap-2 text-base font-bold">
+                <Clock className="size-4 text-info" />
+                Tasdiqlanishi kutilmoqda ({pendingSummary.count} ta)
               </CardTitle>
               <p className="text-xs text-muted-foreground">
                 Bu qarzlar mijoz tasdiqlamaguncha asosiy balansga qo&apos;shilmaydi va to&apos;lov bloklangan.
@@ -303,22 +306,25 @@ export default function AppHomePage() {
             </div>
             <Badge variant="outline">
               {formatMoney(pendingSummary.totalUzs, "UZS")}
-              {pendingSummary.totalUsd > 0 ? ` • ${formatMoney(pendingSummary.totalUsd, "USD")}` : ""}
+              {pendingSummary.totalUsd > 0 ? ` / ${formatMoney(pendingSummary.totalUsd, "USD")}` : ""}
             </Badge>
           </CardHeader>
 
           <CardContent className="flex flex-col gap-3">
             {pendingEntries.map((entry) => (
-              <Card key={entry.id} size="sm" className="rounded-2xl">
+              <Card key={entry.id} size="sm" className="rounded-xl shadow-none">
                 <CardContent className="flex flex-col gap-3 pt-1">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold">{entry.customer.name}</span>
                         {entry.confirmationStatus === "disputed" ? (
-                          <Badge variant="destructive">❌ Mijoz rad etdi</Badge>
+                          <Badge variant="destructive" className="gap-1">
+                            <XCircle className="size-3" />
+                            Mijoz rad etdi
+                          </Badge>
                         ) : (
-                          <Badge variant="secondary">
+                          <Badge variant="outline" className="border-info/30 text-info">
                             Kutilmoqda ({entry.minutesWaiting || 0} daq)
                           </Badge>
                         )}
@@ -523,8 +529,9 @@ export default function AppHomePage() {
                           {entry.customer.ratingScore}/5
                         </Badge>
                         {entry.confirmationStatus === "confirmed" && (
-                          <Badge variant="secondary" className="text-primary">
-                            ✓ Mijoz tasdiqlagan
+                          <Badge variant="outline" className="gap-1 border-success/40 text-success">
+                            <CheckCircle2 className="size-3" />
+                            Mijoz tasdiqlagan
                           </Badge>
                         )}
                         {st.kind === "overdue" && (

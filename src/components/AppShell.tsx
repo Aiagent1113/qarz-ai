@@ -189,11 +189,11 @@ export function AppShell({
             href={hasShop ? "/app" : "/app/my-debts"}
             className="flex min-w-0 items-center gap-2.5"
           >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-              <Sparkles className="size-4" />
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">
+              Q
             </span>
             <div className="min-w-0">
-              <p className="text-base font-bold leading-none">QARZ AI</p>
+              <p className="text-base font-bold leading-none">Qarz AI</p>
               <p className="mt-1 truncate text-xs text-muted-foreground">
                 {displayShopName}
               </p>
@@ -209,7 +209,7 @@ export function AppShell({
           >
             <Bell className="size-4" />
             {unreadCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-primary-foreground">
+              <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
                 {unreadCount}
               </span>
             )}
@@ -287,8 +287,8 @@ export function AppShell({
       {/* Mobile Header */}
       <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur md:hidden">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Sparkles className="size-4" />
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
+            Q
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold leading-none">{displayShopName}</p>
@@ -307,7 +307,7 @@ export function AppShell({
           >
             <Bell className="size-4" />
             {unreadCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-primary-foreground">
+              <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
                 {unreadCount}
               </span>
             )}

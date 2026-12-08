@@ -7,16 +7,16 @@ import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Sparkles,
   Phone,
   KeyRound,
   Send,
   ArrowRight,
   ExternalLink,
   AlertCircle,
+  Smartphone,
 } from "lucide-react";
 import { safeFetchJson } from "@/lib/http";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -34,6 +34,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { ModeToggle } from "@/components/mode-toggle";
+import { cn } from "cn";
 
 const loginSchema = z.object({
   phone: z.string().trim().optional(),
@@ -125,18 +126,28 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10 text-foreground">
-      <div className="absolute top-4 right-4">
+      <div className="absolute top-4 right-4 flex items-center gap-2">
+        <Link
+          href="/download"
+          className={cn(
+            buttonVariants({ variant: "outline" }),
+            "min-h-11 rounded-full px-4 text-xs font-semibold"
+          )}
+        >
+          <Smartphone data-icon="inline-start" />
+          Ilovani yuklash
+        </Link>
         <ModeToggle />
       </div>
 
       <Link href="/" className="mb-6 flex min-h-11 items-center gap-2.5 px-2">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-          <Sparkles className="size-4" />
+        <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+          Q
         </span>
-        <span className="text-xl font-bold tracking-tight">QARZ AI</span>
+        <span className="text-xl font-bold tracking-tight">Qarz AI</span>
       </Link>
 
-      <Card className="w-full max-w-md rounded-3xl shadow-sm">
+      <Card className="w-full max-w-md rounded-2xl shadow-none">
         <CardHeader>
           <CardTitle className="text-2xl font-bold">
             Kirish va Ro‘yxatdan o‘tish
@@ -155,8 +166,8 @@ export default function LoginPage() {
             </Alert>
           )}
 
-          <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-accent/50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+          <div className="flex flex-col gap-3 rounded-xl border border-info/30 bg-info/5 p-4">
+            <p className="text-xs font-semibold text-info">
               1-qadam: Telegram botdan kod olish
             </p>
             <p className="text-xs leading-relaxed text-muted-foreground">
@@ -178,7 +189,7 @@ export default function LoginPage() {
                 href={botUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex min-h-9 items-center justify-center gap-1 text-xs font-semibold text-primary underline"
+                className="flex min-h-9 items-center justify-center gap-1 text-xs font-semibold text-info underline"
               >
                 Bot ochilmasa, bu havolani bosing
                 <ExternalLink className="size-3" />

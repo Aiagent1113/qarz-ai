@@ -120,14 +120,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           Container(
                             width: 36,
                             height: 36,
+                            alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: cs.primary,
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Icon(
-                              LucideIcons.sparkles,
-                              size: 18,
-                              color: cs.primaryForeground,
+                            child: Text(
+                              'Q',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: cs.primaryForeground,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 10),

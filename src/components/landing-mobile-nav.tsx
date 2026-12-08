@@ -39,7 +39,7 @@ export function LandingMobileNav() {
       </SheetTrigger>
       <SheetContent side="right" className="flex flex-col gap-6 p-6">
         <SheetHeader className="p-0">
-          <SheetTitle>Qarz AI Navigatsiya</SheetTitle>
+          <SheetTitle>Qarz AI</SheetTitle>
         </SheetHeader>
         <nav className="flex flex-col gap-2">
           {NAV_LINKS.map((link) => (
@@ -55,6 +55,16 @@ export function LandingMobileNav() {
               {link.label}
             </a>
           ))}
+          <Link
+            href="/download"
+            onClick={() => setOpen(false)}
+            className={cn(
+              buttonVariants({ variant: "ghost" }),
+              "min-h-11 justify-start text-base"
+            )}
+          >
+            Ilovani yuklash
+          </Link>
         </nav>
         <Link
           href="/login"

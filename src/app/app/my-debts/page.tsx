@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { CheckCircle2, XCircle, Bell, Store } from "lucide-react";
+import { CheckCircle2, XCircle, Bell, Store, Clock } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { formatMoney } from "@/lib/format";
 import { Lang } from "@/lib/i18n";
@@ -176,8 +176,9 @@ export default function MyDebtsPage() {
       {pending.length > 0 && (
         <Card className="mt-6 rounded-3xl border-chart-3/40 bg-chart-3/10">
           <CardHeader>
-            <CardTitle className="text-base font-bold">
-              ⏳ Tasdiqlashingiz kutilmoqda ({pending.length} ta)
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <Clock className="size-4 text-info" />
+              Tasdiqlashingiz kutilmoqda ({pending.length} ta)
             </CardTitle>
             <p className="text-xs text-muted-foreground">
               Do&apos;kon yozgan qarz summasi to&apos;g&apos;ri bo&apos;lsa tasdiqlang, xato bo&apos;lsa rad eting.
@@ -346,8 +347,9 @@ export default function MyDebtsPage() {
                 <span>
                   <b>{d.shop.name}</b> • {d.itemsNote || "Qarz"}
                 </span>
-                <Badge variant="secondary" className="text-primary">
-                  {formatMoney(d.amountMinor, d.currency)} ✓
+                <Badge variant="outline" className="gap-1 border-success/40 text-success">
+                  <CheckCircle2 className="size-3" />
+                  {formatMoney(d.amountMinor, d.currency)}
                 </Badge>
               </CardContent>
             </Card>

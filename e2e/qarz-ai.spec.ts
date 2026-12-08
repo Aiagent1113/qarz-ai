@@ -136,12 +136,32 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const route of ["/", "/login"]) {
+    for (const route of ["/", "/login", "/download"]) {
       await page.goto(route);
       const hasOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth
       );
       expect(hasOverflow).toBe(false);
     }
+  });
+
+  test("Download page exposes 1-click Android APK & iOS release links and passes a11y", async ({
+    page,
+  }) => {
+    await page.goto("/download");
+    await expect(page.getByRole("link", { name: /Android APK yuklab olish/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /iOS \(\.ipa\) yuklab olish/i })).toBeVisible();
+
+    const a11y = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const serious = a11y.violations.filter(
+      (v) => v.impact === "critical" || v.impact === "serious"
+    );
+    expect(serious).toEqual([]);
+
+    const androidRes = await page.request.get("/api/download/android");
+    expect(androidRes.status()).toBe(200);
+    expect(androidRes.headers()["content-type"]).toContain("application/vnd.android.package-archive");
   });
 });
