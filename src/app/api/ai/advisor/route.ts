@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { canUseAdvisor, getSession } from "@/lib/auth";
 import { formatMoney, getDueStatus } from "@/lib/format";
 import { getGeminiModel, sanitizeAiInput } from "@/lib/ai-parser";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const rl = checkRateLimit(`advisor:${session.user.id}:${getClientIp(req)}`, 20, 60_000);
+  const rl = checkRateLimit(`advisor:${session.user.id}`, 10, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "So'rovlar juda ko'p. Biroz kutib qayta urinib ko'ring." },

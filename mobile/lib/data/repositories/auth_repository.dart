@@ -78,7 +78,14 @@ class AuthRepository extends ChangeNotifier {
     final token = res.data!['sessionToken']?.toString() ?? '';
     if (token.isNotEmpty) {
       await storage.writeToken(token);
-      await refreshSession();
+      final loaded = await refreshSession();
+      if (!loaded) {
+        await clearLocalSession();
+        return ApiResponse.failure(
+          500,
+          'Sessiyani yuklab bo‘lmadi. Qaytadan urinib ko‘ring.',
+        );
+      }
     }
     return ApiResponse.success(
       res.status,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Wallet } from "lucide-react";
+import { Plus, Wallet, AlertCircle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { DebtModal } from "@/components/DebtModal";
 import { PaymentModal } from "@/components/PaymentSmsModals";
@@ -10,6 +10,7 @@ import { Lang } from "@/lib/i18n";
 import { safeFetchJson } from "@/lib/http";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 interface SupplierDebt {
   id: string;
@@ -26,6 +27,7 @@ export default function SuppliersPage() {
   const [lang, setLang] = useState<Lang>("uz");
   const [entries, setEntries] = useState<SupplierDebt[]>([]);
   const [summary, setSummary] = useState({ totalUzs: 0, totalUsd: 0 });
+  const [error, setError] = useState("");
   const [openAdd, setOpenAdd] = useState(false);
   const [payDebt, setPayDebt] = useState<{
     id: string;
@@ -35,6 +37,7 @@ export default function SuppliersPage() {
   } | null>(null);
 
   const loadData = useCallback(async () => {
+    setError("");
     const res = await safeFetchJson<{
       entries?: SupplierDebt[];
       summary?: { totalUzs: number; totalUsd: number };
@@ -42,6 +45,8 @@ export default function SuppliersPage() {
     if (res.ok) {
       setEntries(res.data.entries || []);
       setSummary(res.data.summary || { totalUzs: 0, totalUsd: 0 });
+    } else {
+      setError(res.error || "Ma'lumotlarni yuklab bo'lmadi");
     }
   }, []);
 
@@ -67,6 +72,13 @@ export default function SuppliersPage() {
           Qo&apos;shish
         </Button>
       </div>
+
+      {error && (
+        <Alert variant="destructive" className="mt-4">
+          <AlertCircle className="size-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       <div className="mt-5 grid grid-cols-2 gap-3">
         <Card size="sm" className="rounded-2xl">

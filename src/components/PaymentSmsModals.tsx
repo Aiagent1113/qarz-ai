@@ -205,6 +205,8 @@ export function SmsReminderModal({
         if (res.ok) {
           if (res.data.message) setMessage(res.data.message);
           if (res.data.smsUri) setSmsUri(res.data.smsUri);
+        } else {
+          setSentResult(res.error || "Eslatma matnini tayyorlab bo'lmadi");
         }
       })
       .finally(() => setLoading(false));

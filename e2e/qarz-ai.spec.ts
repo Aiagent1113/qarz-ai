@@ -125,9 +125,11 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     expect(scanApiStatus).toBe(404);
   });
 
-  test("Unauthenticated /app navigation redirects to /login", async ({ page }) => {
-    await page.goto("/app");
-    await expect(page).toHaveURL(/\/login/);
+  test("Unauthenticated /app routes redirect to /login", async ({ page }) => {
+    for (const route of ["/app", "/app/ai", "/app/settings"]) {
+      await page.goto(route);
+      await expect(page).toHaveURL(/\/login/);
+    }
   });
 
   test("Mobile viewport (390x844) renders landing & login without horizontal overflow", async ({

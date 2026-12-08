@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../../data/repositories/auth_repository.dart';
@@ -118,6 +119,11 @@ class _DebtsScreenState extends State<DebtsScreen> {
                       return;
                     }
                     Navigator.of(dialogCtx).pop();
+                    final inviteUrl = res.data?['inviteUrl']?.toString() ?? '';
+                    final sentTg = res.data?['sentTelegram'] == true;
+                    if (mounted && requireConfirm && inviteUrl.isNotEmpty && !sentTg) {
+                      _showInviteDialog(inviteUrl);
+                    }
                     _load();
                   },
                   child: const Text('Saqlash'),
@@ -142,7 +148,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         flex: 2,
                         child: ShadInput(
                           controller: amountCtrl,
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           placeholder: const Text('Summa (500000)'),
                         ),
                       ),
@@ -186,6 +192,36 @@ class _DebtsScreenState extends State<DebtsScreen> {
           },
         );
       },
+    );
+  }
+
+  Future<void> _showInviteDialog(String inviteUrl) async {
+    await showShadDialog<void>(
+      context: context,
+      builder: (dialogCtx) => ShadDialog(
+        title: const Text('Tasdiqlash havolasi'),
+        description: const Text(
+          'Mijoz hali Telegram botga ulanmagan. Havolani nusxalab mijozga yuboring:',
+        ),
+        actions: [
+          ShadButton.outline(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Yopish'),
+          ),
+          ShadButton(
+            leading: const Icon(LucideIcons.copy, size: 14),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: inviteUrl));
+              if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+            },
+            child: const Text('Nusxa olish'),
+          ),
+        ],
+        child: ShadCard(
+          padding: const EdgeInsets.all(10),
+          child: SelectableText(inviteUrl),
+        ),
+      ),
     );
   }
 
@@ -249,7 +285,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                   ],
                   ShadInput(
                     controller: amountCtrl,
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     placeholder: Text('Summa (${entry.currency})'),
                   ),
                   const SizedBox(height: 10),
@@ -328,6 +364,34 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
+                            'USD QARZ',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: cs.mutedForeground,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            MoneyFormat.format(data.totalUsd, 'USD'),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: cs.foreground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ShadCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
                             'KECHIKKANLAR',
                             style: TextStyle(
                               fontSize: 11,
@@ -350,6 +414,57 @@ class _DebtsScreenState extends State<DebtsScreen> {
                   ),
                 ],
               ),
+              if (data.pendingEntries.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'Tasdiqlanishi kutilmoqda (${data.pendingEntries.length})',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: cs.foreground,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...data.pendingEntries.map(
+                  (p) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ShadCard(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.customerName,
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 4),
+                                p.confirmationStatus == 'disputed'
+                                    ? const ShadBadge.destructive(
+                                        child: Text('Rad etildi'),
+                                      )
+                                    : const ShadBadge.secondary(
+                                        child: Text('Kutilmoqda'),
+                                      ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            MoneyFormat.format(p.amountMinor, p.currency),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
             ],
             ShadInput(

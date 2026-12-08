@@ -2,7 +2,7 @@
 
 import { useState, useEffect, use } from "react";
 import Link from "next/link";
-import { ArrowLeft, Star, Phone, MessageSquareText } from "lucide-react";
+import { ArrowLeft, Star, Phone, MessageSquareText, AlertCircle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SmsReminderModal } from "@/components/PaymentSmsModals";
 import { formatMoney } from "@/lib/format";
@@ -11,6 +11,7 @@ import { safeFetchJson } from "@/lib/http";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Separator } from "@/components/ui/separator";
 
 interface CustomerDetailData {
@@ -54,11 +55,14 @@ export default function CustomerDetailPage({
   const { id } = use(params);
   const [lang, setLang] = useState<Lang>("uz");
   const [data, setData] = useState<CustomerDetailData | null>(null);
+  const [error, setError] = useState("");
   const [showSms, setShowSms] = useState(false);
 
   useEffect(() => {
+    setError("");
     safeFetchJson<CustomerDetailData>(`/api/customers/${id}`).then((res) => {
       if (res.ok) setData(res.data);
+      else setError(res.error || "Mijoz ma'lumotlarini yuklab bo'lmadi");
     });
   }, [id]);
 
@@ -72,7 +76,12 @@ export default function CustomerDetailPage({
         Daftarga qaytish
       </Link>
 
-      {!data ? (
+      {error ? (
+        <Alert variant="destructive" className="mt-4">
+          <AlertCircle className="size-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : !data ? (
         <Card className="mt-4 rounded-2xl p-8 text-center text-sm text-muted-foreground">
           Yuklanmoqda...
         </Card>

@@ -30,7 +30,12 @@ import { Separator } from "@/components/ui/separator";
 export default function SettingsPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const [lang, setLang] = useState<Lang>("uz");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [me, setMe] = useState<MeSession | null>(null);
   const [fullName, setFullName] = useState("");
   const [shopName, setShopName] = useState("");
@@ -161,6 +166,7 @@ export default function SettingsPage() {
 
   async function handleToggleTelegram() {
     if (!me) return;
+    setErr("");
     const res = await safeFetchJson("/api/profile/telegram-toggle", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -168,6 +174,8 @@ export default function SettingsPage() {
     });
     if (res.ok) {
       load();
+    } else {
+      setErr(res.error || "Telegram sozlamasini saqlab bo'lmadi");
     }
   }
 
@@ -214,7 +222,7 @@ export default function SettingsPage() {
             <Button
               key={opt.id}
               type="button"
-              variant={theme === opt.id ? "default" : "outline"}
+              variant={mounted && theme === opt.id ? "default" : "outline"}
               onClick={() => setTheme(opt.id)}
               className="min-h-10 rounded-full"
             >

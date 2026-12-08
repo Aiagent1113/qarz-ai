@@ -69,6 +69,8 @@ export default function MyDebtsPage() {
         setActive(debtsRes.data.active || []);
         setPaid(debtsRes.data.paid || []);
         setSummary(debtsRes.data.summary || { totalUzs: 0, totalUsd: 0 });
+      } else {
+        setFeedback(debtsRes.error || "Qarzlarni yuklab bo'lmadi");
       }
       if (notifRes.ok) {
         setNotifications((notifRes.data.notifications || []).slice(0, 5));

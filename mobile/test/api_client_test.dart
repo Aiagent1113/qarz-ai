@@ -2,7 +2,19 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:qarz_ai_mobile/data/repositories/auth_repository.dart';
 import 'package:qarz_ai_mobile/data/services/api_client.dart';
+import 'package:qarz_ai_mobile/data/services/secure_storage_service.dart';
+
+class _InMemoryStorage extends SecureStorageService {
+  String? _token;
+  @override
+  Future<String?> readToken() async => _token;
+  @override
+  Future<void> writeToken(String token) async => _token = token;
+  @override
+  Future<void> clearToken() async => _token = null;
+}
 
 void main() {
   group('ApiClient', () {
@@ -54,6 +66,29 @@ void main() {
       expect(res.ok, isFalse);
       expect(res.status, 401);
       expect(unauthorizedCalls, 1);
+    });
+
+    test('AuthRepository returns failure when post-OTP /api/auth/me fails', () async {
+      final client = MockClient((req) async {
+        if (req.url.path == '/api/auth/verify-telegram-otp') {
+          return http.Response(
+            jsonEncode({'ok': true, 'sessionToken': 'tok_123', 'redirectTo': '/app'}),
+            200,
+          );
+        }
+        return http.Response('', 500);
+      });
+      final storage = _InMemoryStorage();
+      final api = ApiClient(
+        baseUrl: 'https://qarz-ai.vercel.app',
+        httpClient: client,
+        tokenProvider: storage.readToken,
+      );
+      final auth = AuthRepository(api: api, storage: storage);
+      final res = await auth.verifyTelegramOtp(code: '12345', linkToken: 'auth_1');
+      expect(res.ok, isFalse);
+      expect(auth.isAuthenticated, isFalse);
+      expect(await storage.readToken(), isNull);
     });
   });
 }
