@@ -12,7 +12,7 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     await expect(page.getByRole("heading", { name: /Qarz daftari/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /30 kun bepul boshlash/i })).toBeVisible();
     await expect(page.getByText(/Telegram Bot \+ Mobil Ilova/i)).toBeVisible();
-    await expect(page.getByText(/1, 3, 6, 12 oylik rassrochka/i)).toBeVisible();
+    await expect(page.getByText(/1, 3, 6, 12 oylik bo‘lib to‘lash/i)).toBeVisible();
 
     const a11y = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa"])

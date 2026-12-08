@@ -206,8 +206,8 @@ export default function LandingPage() {
               },
               {
                 icon: Clock,
-                title: "1, 3, 6, 12 oylik rassrochka",
-                desc: "Bo'lib to'lash jadvali va qisman to'lovlar avtomatik hisoblanadi.",
+                title: "1, 3, 6, 12 oylik bo‘lib to‘lash",
+                desc: "Bo‘lib to‘lash jadvali va qisman to‘lovlar avtomatik hisoblanadi.",
               },
               {
                 icon: MessageSquareText,

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { canCancelDebt, canViewReports, type Role } from "../auth-core";
+import { canCancelDebt, type Role } from "../auth-core";
 import { computeCustomerRating, formatMoney, getDueStatus } from "../format";
 import { normalizePhoneUz } from "../phone";
 import {

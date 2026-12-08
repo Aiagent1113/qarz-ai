@@ -8,9 +8,9 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Qarz AI — Ovozli AI qarz daftari",
+  title: "Qarz AI — Ikki tomonlama ishonchli qarz daftari",
   description:
-    "Kim, qancha, qachongacha — bir gap bilan ayting. AI yozadi, muddati o'tganlarni birinchi qatorga chiqaradi.",
+    "Do'konchilar va mijozlar uchun Telegram bot hamda mobil ilovada ikki tomonlama tasdiqlanadigan zamonaviy qarz daftari.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -21,7 +21,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   themeColor: "#F7F7F5",
 };
 
