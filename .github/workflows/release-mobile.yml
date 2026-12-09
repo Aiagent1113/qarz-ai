@@ -35,8 +35,21 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
       - run: flutter pub get
       - run: flutter test
-      - run: flutter build apk --release --dart-define=QARZ_AI_API_URL=https://qarz-ai.vercel.app
+      - name: Build Android APK
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! flutter build apk --release --dart-define=QARZ_AI_API_URL=https://qarz-ai.vercel.app 2>&1 | tee ../apk-build.log; then
+            ERR=$(tail -n 30 ../apk-build.log | tr '\r\n' '  ' | cut -c1-1500)
+            echo "::error::Android build failed: $ERR"
+            exit 1
+          fi
       - run: cp build/app/outputs/flutter-apk/app-release.apk ../qarz-ai.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: apk-build-log
+          path: apk-build.log
       - uses: actions/upload-artifact@v4
         with:
           name: qarz-ai-android
