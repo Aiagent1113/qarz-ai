@@ -36,13 +36,21 @@ function timingSafeEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(aBuf, bBuf);
 }
 
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 180;
+export const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
+export const SESSION_REFRESH_THRESHOLD_MS = 1000 * 60 * 60 * 24 * 150;
+
 export function encodeSession(payload: Omit<SessionPayload, "exp">): string {
   const full: SessionPayload = {
     ...payload,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 30,
+    exp: Date.now() + SESSION_TTL_MS,
   };
   const body = Buffer.from(JSON.stringify(full)).toString("base64url");
   return `${body}.${sign(body)}`;
+}
+
+export function shouldRefreshSession(payload: SessionPayload, now = Date.now()): boolean {
+  return payload.exp - now < SESSION_REFRESH_THRESHOLD_MS;
 }
 
 export function decodeSession(token: string | undefined): SessionPayload | null {

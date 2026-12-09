@@ -5,6 +5,7 @@ import {
   encodeSession,
   decodeSession,
   extractBearerToken,
+  shouldRefreshSession,
   canCancelDebt,
   canViewReports,
   canManageStaff,
@@ -57,6 +58,23 @@ describe("auth-core session and RBAC", () => {
     assert.equal(decodeSession(`${body}.${tamperedSig}`), null);
     assert.equal(decodeSession("invalid"), null);
     assert.equal(decodeSession(undefined), null);
+  });
+
+  it("encodes 180-day session tokens and identifies tokens needing sliding refresh", () => {
+    const token = encodeSession({
+      userId: "user_1",
+      shopId: "shop_1",
+      role: "seller",
+    });
+    const decoded = decodeSession(token);
+    assert.ok(decoded);
+    const remainingDays = (decoded.exp - Date.now()) / (1000 * 60 * 60 * 24);
+    assert.ok(remainingDays > 170 && remainingDays <= 181);
+    assert.equal(shouldRefreshSession(decoded), false);
+    assert.equal(
+      shouldRefreshSession({ ...decoded, exp: Date.now() + 1000 * 60 * 60 * 24 * 100 }),
+      true
+    );
   });
 
   it("grants seller report access while protecting owner-only actions", () => {

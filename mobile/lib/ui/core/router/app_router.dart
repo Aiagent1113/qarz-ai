@@ -4,6 +4,7 @@ import '../../../data/repositories/debt_repository.dart';
 import '../theme/theme_controller.dart';
 import '../../features/ai/ai_screen.dart';
 import '../../features/auth/login_screen.dart';
+import '../../features/auth/restore_session_screen.dart';
 import '../../features/debts/debts_screen.dart';
 import '../../features/my_debts/my_debts_screen.dart';
 import '../../features/settings/settings_screen.dart';
@@ -18,15 +19,23 @@ GoRouter buildAppRouter({
     refreshListenable: auth,
     redirect: (context, state) {
       final loggedIn = auth.isAuthenticated;
-      final onLogin = state.matchedLocation == '/login';
+      final pendingRestore = auth.hasPendingRestore;
+      final loc = state.matchedLocation;
 
-      if (!loggedIn && !onLogin) return '/login';
-      if (loggedIn && onLogin) {
+      if (pendingRestore) {
+        return loc == '/restore' ? null : '/restore';
+      }
+      if (!loggedIn && loc != '/login') return '/login';
+      if (loggedIn && (loc == '/login' || loc == '/restore')) {
         return auth.session?.shop != null ? '/app' : '/app/my-debts';
       }
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/restore',
+        builder: (context, state) => RestoreSessionScreen(auth: auth),
+      ),
       GoRoute(
         path: '/login',
         builder: (context, state) => LoginScreen(

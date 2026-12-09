@@ -4,6 +4,8 @@ import {
   encodeSession,
   decodeSession,
   extractBearerToken,
+  shouldRefreshSession,
+  SESSION_TTL_SECONDS,
   canCancelDebt,
   canViewReports,
   canManageStaff,
@@ -17,6 +19,8 @@ export {
   encodeSession,
   decodeSession,
   extractBearerToken,
+  shouldRefreshSession,
+  SESSION_TTL_SECONDS,
   canCancelDebt,
   canViewReports,
   canManageStaff,
@@ -68,6 +72,7 @@ export async function getSession() {
       subscriptionStatus: m.shop.subscriptionStatus,
     })),
     role: (activeMembership?.role as Role | undefined) ?? ("customer" as const),
+    tokenPayload: payload,
   };
 }
 
@@ -79,7 +84,7 @@ export async function setSessionCookie(payload: Omit<SessionPayload, "exp">): Pr
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: SESSION_TTL_SECONDS,
   });
   return token;
 }

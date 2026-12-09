@@ -23,12 +23,16 @@ class AuthRepository extends ChangeNotifier {
   MeSession? get session => _session;
   bool get isAuthenticated => _session?.authenticated == true;
 
+  bool _hasStoredToken = false;
+  bool get hasPendingRestore => !isAuthenticated && _hasStoredToken;
+
   bool _initialized = false;
   bool get isInitialized => _initialized;
 
   Future<void> bootstrap() async {
     final token = await storage.readToken();
-    if (token != null && token.isNotEmpty) {
+    _hasStoredToken = token != null && token.isNotEmpty;
+    if (_hasStoredToken) {
       final cachedJson = await storage.readSessionJson();
       if (cachedJson != null && cachedJson.isNotEmpty) {
         try {
@@ -44,8 +48,6 @@ class AuthRepository extends ChangeNotifier {
         }
       }
 
-      // If we already restored a valid cached session, mark initialized immediately
-      // and refresh in background so cold starts never block or drop to /login offline.
       if (_session != null) {
         _initialized = true;
         notifyListeners();
@@ -62,6 +64,11 @@ class AuthRepository extends ChangeNotifier {
   Future<bool> refreshSession() async {
     final res = await api.getJson('/api/auth/me');
     if (res.ok && res.data != null && res.data!['authenticated'] == true) {
+      final rotatedToken = res.data!['sessionToken']?.toString();
+      if (rotatedToken != null && rotatedToken.isNotEmpty) {
+        await storage.writeToken(rotatedToken);
+        _hasStoredToken = true;
+      }
       _session = MeSession.fromJson(res.data!);
       await storage.writeSessionJson(jsonEncode(res.data!));
       notifyListeners();
@@ -101,21 +108,58 @@ class AuthRepository extends ChangeNotifier {
       return ApiResponse.failure(res.status, res.error);
     }
 
-    final token = res.data!['sessionToken']?.toString() ?? '';
+    final data = res.data!;
+    final token = data['sessionToken']?.toString() ?? '';
     if (token.isNotEmpty) {
       await storage.writeToken(token);
-      final loaded = await refreshSession();
-      if (!loaded) {
-        await clearLocalSession();
-        return ApiResponse.failure(
-          500,
-          'Sessiyani yuklab bo‘lmadi. Qaytadan urinib ko‘ring.',
-        );
+      _hasStoredToken = true;
+
+      if (data['user'] is Map<String, dynamic>) {
+        final shopMap = data['shop'] as Map<String, dynamic>?;
+        final roleStr = data['role']?.toString() ?? 'customer';
+        final initialPayload = <String, dynamic>{
+          'authenticated': true,
+          'user': {
+            ...data['user'] as Map<String, dynamic>,
+            'telegramConnected': true,
+            'telegramNotificationsEnabled': true,
+          },
+          'shop': shopMap == null
+              ? null
+              : {
+                  ...shopMap,
+                  'isDemo': shopMap['isDemo'] == true,
+                },
+          'shops': shopMap == null
+              ? const []
+              : [
+                  {
+                    ...shopMap,
+                    'role': roleStr,
+                    'isDemo': shopMap['isDemo'] == true,
+                  }
+                ],
+          'role': roleStr,
+          'unreadNotificationsCount': 0,
+        };
+        _session = MeSession.fromJson(initialPayload);
+        await storage.writeSessionJson(jsonEncode(initialPayload));
+        notifyListeners();
+        await refreshSession();
+      } else {
+        final loaded = await refreshSession();
+        if (!loaded) {
+          await clearLocalSession();
+          return ApiResponse.failure(
+            500,
+            'Sessiyani yuklab bo‘lmadi. Qaytadan urinib ko‘ring.',
+          );
+        }
       }
     }
     return ApiResponse.success(
       res.status,
-      res.data!['redirectTo']?.toString() ?? '/app',
+      data['redirectTo']?.toString() ?? '/app',
     );
   }
 
@@ -144,6 +188,7 @@ class AuthRepository extends ChangeNotifier {
 
   Future<void> clearLocalSession() async {
     await storage.clearToken();
+    _hasStoredToken = false;
     _session = null;
     notifyListeners();
   }

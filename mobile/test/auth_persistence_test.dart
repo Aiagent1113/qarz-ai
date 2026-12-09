@@ -148,6 +148,103 @@ void main() {
       expect(await storage.readToken(), 'valid_tok_123');
     });
 
+    test('verifyTelegramOtp persists initial session even if follow-up /api/auth/me fails offline', () async {
+      final storage = _MemorySessionStorage();
+      var calls = 0;
+      final client = MockClient((req) async {
+        calls++;
+        if (req.url.path == '/api/auth/verify-telegram-otp') {
+          return http.Response(
+            jsonEncode({
+              'ok': true,
+              'sessionToken': 'fresh_tok_999',
+              'user': {
+                'id': 'u_9',
+                'phone': '+998901112233',
+                'fullName': 'Dilshod',
+                'language': 'uz',
+              },
+              'shop': {'id': 's_9', 'name': 'Omad Savdo'},
+              'role': 'owner',
+              'redirectTo': '/app',
+            }),
+            200,
+          );
+        }
+        throw http.ClientException('Transient network drop right after OTP');
+      });
+      late final AuthRepository auth;
+      final api = ApiClient(
+        baseUrl: 'https://qarz-ai.vercel.app',
+        httpClient: client,
+        tokenProvider: storage.readToken,
+        onUnauthorized: () => auth.clearLocalSession(),
+      );
+      auth = AuthRepository(api: api, storage: storage);
+
+      final res = await auth.verifyTelegramOtp(
+        phone: '+998901112233',
+        code: '12345',
+      );
+
+      expect(calls, greaterThanOrEqualTo(2));
+      expect(res.ok, isTrue);
+      expect(auth.isAuthenticated, isTrue);
+      expect(auth.session?.user.fullName, 'Dilshod');
+      expect(await storage.readToken(), 'fresh_tok_999');
+      expect(await storage.readSessionJson(), isNotNull);
+    });
+
+    test('refreshSession stores rotated sliding sessionToken from /api/auth/me', () async {
+      final storage = _MemorySessionStorage(
+        token: 'old_tok_1',
+        sessionJson: jsonEncode(_sampleMePayload()),
+      );
+      final client = MockClient((_) async {
+        final payload = _sampleMePayload();
+        payload['sessionToken'] = 'rotated_tok_2';
+        return http.Response(jsonEncode(payload), 200);
+      });
+      late final AuthRepository auth;
+      final api = ApiClient(
+        baseUrl: 'https://qarz-ai.vercel.app',
+        httpClient: client,
+        tokenProvider: storage.readToken,
+        onUnauthorized: () => auth.clearLocalSession(),
+      );
+      auth = AuthRepository(api: api, storage: storage);
+
+      await auth.bootstrap();
+
+      expect(auth.isAuthenticated, isTrue);
+      expect(await storage.readToken(), 'rotated_tok_2');
+    });
+
+    test('bootstrap keeps hasPendingRestore true instead of logging out when token exists, cache empty, and offline', () async {
+      final storage = _MemorySessionStorage(
+        token: 'valid_tok_no_cache',
+        sessionJson: null,
+      );
+      final client = MockClient((_) async {
+        throw http.ClientException('Offline after phone reboot');
+      });
+      late final AuthRepository auth;
+      final api = ApiClient(
+        baseUrl: 'https://qarz-ai.vercel.app',
+        httpClient: client,
+        tokenProvider: storage.readToken,
+        onUnauthorized: () => auth.clearLocalSession(),
+      );
+      auth = AuthRepository(api: api, storage: storage);
+
+      await auth.bootstrap();
+
+      expect(auth.isInitialized, isTrue);
+      expect(auth.isAuthenticated, isFalse);
+      expect(auth.hasPendingRestore, isTrue);
+      expect(await storage.readToken(), 'valid_tok_no_cache');
+    });
+
     test('AuthRepository.bootstrap clears session when server returns 401', () async {
       final storage = _MemorySessionStorage(
         token: 'expired_tok_123',

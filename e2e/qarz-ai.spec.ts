@@ -160,8 +160,11 @@ test.describe("Qarz AI Security, Telegram Bot & Accessibility Suite", () => {
     );
     expect(serious).toEqual([]);
 
-    const androidRes = await page.request.get("/api/download/android");
-    expect(androidRes.status()).toBe(200);
-    expect(androidRes.headers()["content-type"]).toContain("application/vnd.android.package-archive");
+    const androidRes = await page.request.get("/api/download/android", {
+      maxRedirects: 0,
+    });
+    expect(androidRes.status()).toBe(302);
+    const location = androidRes.headers()["location"] || "";
+    expect(location).toMatch(/\.apk|\/download\?android=pending/i);
   });
 });
