@@ -72,27 +72,32 @@ class ApiClient {
     }
 
     late http.Response res;
+    const timeout = Duration(seconds: 15);
     try {
       switch (method) {
         case 'GET':
-          res = await _http.get(uri, headers: headers);
+          res = await _http.get(uri, headers: headers).timeout(timeout);
           break;
         case 'POST':
-          res = await _http.post(
-            uri,
-            headers: headers,
-            body: body != null ? jsonEncode(body) : null,
-          );
+          res = await _http
+              .post(
+                uri,
+                headers: headers,
+                body: body != null ? jsonEncode(body) : null,
+              )
+              .timeout(timeout);
           break;
         case 'PATCH':
-          res = await _http.patch(
-            uri,
-            headers: headers,
-            body: jsonEncode(body),
-          );
+          res = await _http
+              .patch(
+                uri,
+                headers: headers,
+                body: jsonEncode(body),
+              )
+              .timeout(timeout);
           break;
         case 'DELETE':
-          res = await _http.delete(uri, headers: headers);
+          res = await _http.delete(uri, headers: headers).timeout(timeout);
           break;
         default:
           return ApiResponse.failure(0, 'Unsupported HTTP method');

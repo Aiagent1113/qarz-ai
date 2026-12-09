@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../../domain/models/session_model.dart';
 import '../services/api_client.dart';
@@ -28,6 +29,30 @@ class AuthRepository extends ChangeNotifier {
   Future<void> bootstrap() async {
     final token = await storage.readToken();
     if (token != null && token.isNotEmpty) {
+      final cachedJson = await storage.readSessionJson();
+      if (cachedJson != null && cachedJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(cachedJson);
+          if (decoded is Map<String, dynamic>) {
+            final cachedSession = MeSession.fromJson(decoded);
+            if (cachedSession.authenticated) {
+              _session = cachedSession;
+            }
+          }
+        } catch (_) {
+          // Ignore corrupted cached JSON; network refresh below will recover.
+        }
+      }
+
+      // If we already restored a valid cached session, mark initialized immediately
+      // and refresh in background so cold starts never block or drop to /login offline.
+      if (_session != null) {
+        _initialized = true;
+        notifyListeners();
+        await refreshSession();
+        return;
+      }
+
       await refreshSession();
     }
     _initialized = true;
@@ -38,6 +63,7 @@ class AuthRepository extends ChangeNotifier {
     final res = await api.getJson('/api/auth/me');
     if (res.ok && res.data != null && res.data!['authenticated'] == true) {
       _session = MeSession.fromJson(res.data!);
+      await storage.writeSessionJson(jsonEncode(res.data!));
       notifyListeners();
       return true;
     }

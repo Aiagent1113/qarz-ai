@@ -37,6 +37,16 @@ export async function GET(
   const repo = process.env.GITHUB_REPO?.trim() || DEFAULT_GITHUB_REPO;
 
   if (platform === "android") {
+    const customUrl = process.env.ANDROID_DOWNLOAD_URL?.trim();
+    if (customUrl) {
+      return NextResponse.redirect(customUrl, 302);
+    }
+
+    const releaseUrl = await findGitHubReleaseAssetUrl(repo, ".apk");
+    if (releaseUrl) {
+      return NextResponse.redirect(releaseUrl, 302);
+    }
+
     const candidates = [
       path.join(process.cwd(), "public", "downloads", "qarz-ai.apk"),
       path.join(process.cwd(), "qarz-ai.apk"),
@@ -56,11 +66,6 @@ export async function GET(
       } catch {
         // Try next candidate
       }
-    }
-
-    const releaseUrl = await findGitHubReleaseAssetUrl(repo, ".apk");
-    if (releaseUrl) {
-      return NextResponse.redirect(releaseUrl, 302);
     }
 
     return NextResponse.redirect(new URL("/download?android=pending", req.url), 302);
